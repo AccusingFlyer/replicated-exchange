@@ -16,5 +16,14 @@ if(SANITIZE)
 endif()
 include_directories(include)
 enable_testing()
-add_executable(smoke_test tests/smoke_test.cpp)
-add_test(NAME smoke COMMAND smoke_test)
+
+function(rex_test name)
+  add_executable(${name} tests/${name}.cpp)
+  add_test(NAME ${name} COMMAND ${name} ${ARGN})
+endfunction()
+
+rex_test(engine_test)
+rex_test(engine_fuzz)
+if(NOT SANITIZE)  # sanitizers replace malloc themselves
+  rex_test(alloc_test)
+endif()
