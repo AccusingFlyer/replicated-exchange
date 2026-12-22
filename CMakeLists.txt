@@ -24,6 +24,47 @@ endfunction()
 
 rex_test(engine_test)
 rex_test(engine_fuzz)
+rex_test(raft_test)
+rex_test(state_test)
 if(NOT SANITIZE)  # sanitizers replace malloc themselves
   rex_test(alloc_test)
 endif()
+
+find_package(Threads REQUIRED)
+add_executable(sim sim/main.cpp)
+target_link_libraries(sim Threads::Threads)
+add_executable(rex_server src/server_main.cpp)
+target_link_libraries(rex_server Threads::Threads)
+rex_test(spsc_test)
+target_link_libraries(spsc_test Threads::Threads)
+add_executable(kill_test tests/kill_test.cpp)
+target_link_libraries(kill_test Threads::Threads)
+add_test(NAME kill_test COMMAND kill_test $<TARGET_FILE:rex_server> --rounds 5)
+
+if(SANITIZE)
+  add_test(NAME sim_short COMMAND sim --seeds 300 --threads 4)
+  return()  # planted-bug builds add nothing under sanitizers
+endif()
+add_test(NAME sim_short COMMAND sim --seeds 2000 --threads 4)
+
+# Test-only builds of the simulator, each with one deliberate bug that it must catch.
+set(PLANTED_BUGS
+  SKIP_FSYNC                 # reports writes durable without syncing them
+  ACK_BEFORE_DURABLE         # votes and acknowledges before its own disk write finished
+  FIGURE8                    # commits an old-term entry by counting replicas
+  FORGET_VOTE                # forgets its vote after a restart
+  VOTE_IGNORES_LOG           # votes for candidates with an out-of-date log
+  ALWAYS_TRUNCATE            # a late append truncates entries that already match
+  COMMIT_PAST_MATCH          # follower commits entries the leader has not confirmed
+  SNAPSHOT_DROPS_SUFFIX      # installing a snapshot discards acknowledged later entries
+  SNAPSHOT_WITHOUT_SESSIONS  # snapshots omit client sessions
+  NO_DEDUP                   # executes retried requests again
+  IGNORE_CHECKSUM)           # trusts torn log records
+foreach(bug ${PLANTED_BUGS})
+  add_executable(sim_bug_${bug} sim/main.cpp)
+  target_compile_definitions(sim_bug_${bug} PRIVATE REX_BUG_${bug})
+  target_compile_options(sim_bug_${bug} PRIVATE -Wno-error)
+  target_link_libraries(sim_bug_${bug} Threads::Threads)
+endforeach()
+add_test(NAME planted_bugs COMMAND ${CMAKE_SOURCE_DIR}/tests/planted_bugs.sh ${CMAKE_BINARY_DIR}
+         ${CMAKE_BINARY_DIR}/planted_bugs.json)
