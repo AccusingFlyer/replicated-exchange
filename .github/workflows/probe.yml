@@ -1,0 +1,17 @@
+name: probe
+on:
+  workflow_dispatch:
+  push:
+    branches: ["run/probe"]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Runner facts and Nasdaq reachability
+        run: |
+          lscpu | grep -E 'Model name|^CPU\(s\)|L[123]'; free -g | head -2; df -h / | tail -1
+          curl -sS -m 60 -r 0-20000000 -o /dev/null -w 'http=%{http_code} bytes=%{size_download} bps=%{speed_download}\n' \
+            'https://emi.nasdaq.com/ITCH/Nasdaq%20ITCH/12302019.NASDAQ_ITCH50.gz'

@@ -1,0 +1,32 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - {name: gcc-release, cxx: g++, type: Release, san: ""}
+          - {name: clang-release, cxx: clang++, type: Release, san: ""}
+          - {name: gcc-asan-ubsan, cxx: g++, type: RelWithDebInfo, san: "address,undefined"}
+          - {name: gcc-tsan, cxx: g++, type: RelWithDebInfo, san: "thread"}
+    name: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          cmake -S . -B build -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} -DCMAKE_BUILD_TYPE=${{ matrix.type }} -DSANITIZE="${{ matrix.san }}"
+          cmake --build build -j4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure --timeout 600
