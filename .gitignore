@@ -1,0 +1,13 @@
+build*/
+*.o
+*.log
+*.gz
+*.itch
+*.ITCH50
+data/
+__pycache__/
+.env*
+core
+perf.data*
+callgrind.out*
+cachegrind.out*
