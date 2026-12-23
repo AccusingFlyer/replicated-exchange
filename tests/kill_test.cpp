@@ -24,7 +24,7 @@ constexpr std::uint32_t kLedgers = 4;
 
 struct Driver {
   explicit Driver(const std::vector<Endpoint>& nodes, std::uint64_t rate)
-      : interval(std::chrono::nanoseconds(1'000'000'000 * (kLedgers + 1) / rate)) {
+      : interval(std::chrono::nanoseconds(std::uint64_t{1'000'000'000} * (kLedgers + 1) / rate)) {
     for (std::uint32_t id = 1; id <= kLedgers + 1; ++id) clients.push_back(std::make_unique<TcpClient>(id, nodes, 512));
     WorkloadConfig wc;
     wc.symbols = 2;
@@ -76,7 +76,8 @@ struct Driver {
           TcpClient& c = *clients[id - 1];
           if (c.can_submit()) c.submit(command(id, c.session().last_seq() + 1), now);
         }
-        next_send = std::max(next_send + interval, now - interval);
+        next_send += interval;
+        if (now - next_send > std::chrono::milliseconds(100)) next_send = now;  // do not make up for an outage in a burst
       }
       fds.clear();
       who.clear();
@@ -114,6 +115,23 @@ struct Driver {
   std::uint64_t acked = 0;
 };
 
+// Bytes that are not our protocol, and well-formed frames that make no sense, must cost the sender its connection
+// and nothing else.
+void send_garbage(const std::vector<Endpoint>& nodes) {
+  Rng rng(7);
+  for (int i = 0; i < 60; ++i) {
+    const int fd = start_connect(nodes[static_cast<std::size_t>(i) % nodes.size()]);
+    if (fd < 0) continue;
+    pollfd p{fd, POLLOUT, 0};
+    ::poll(&p, 1, 100);
+    Bytes b;
+    if (i % 2) append_frame(b, static_cast<FrameType>(rng.range(0, 9)), [&](Bytes& out) { out.resize(out.size() + rng.below(300), 0xff); });
+    for (std::uint64_t n = rng.below(400); n > 0; --n) b.push_back(static_cast<std::uint8_t>(rng.next()));
+    [[maybe_unused]] const auto sent = ::send(fd, b.data(), b.size(), MSG_NOSIGNAL);
+    ::close(fd);
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -124,7 +142,10 @@ int main(int argc, char** argv) {
   using namespace std::chrono_literals;
   LocalCluster cluster(argv[1], a.str("--dir", "kill_test_data"), {"--snapshot-every", "2000", "--snapshot-retain", "200"});
   Driver d(cluster.nodes(), rate);
+  const auto began = Clock::now();
   std::vector<double> recovery;
+  d.run_until(Clock::now() + 200ms, true);
+  send_garbage(cluster.nodes());
   for (std::uint64_t round = 0; round < rounds; ++round) {
     const std::uint64_t before = d.acked;
     d.run_until(Clock::now() + (round ? 700ms : 1500ms), true);
@@ -149,6 +170,7 @@ int main(int argc, char** argv) {
     cluster.start(victim);
   }
   d.run_until(Clock::now() + 700ms, true);
+  const double seconds = std::chrono::duration<double>(Clock::now() - began).count();
   d.run_until(Clock::now() + 30s, false);  // finish what is outstanding
 
   std::uint64_t submitted = 0;
@@ -168,15 +190,15 @@ int main(int argc, char** argv) {
   auto sorted = recovery;
   std::sort(sorted.begin(), sorted.end());
   const double median = (sorted[(sorted.size() - 1) / 2] + sorted[sorted.size() / 2]) / 2;
-  std::printf("%zu leader kills, %llu requests acknowledged, none lost, none executed twice; "
+  std::printf("%zu leader kills in %.0f s of load, %llu requests acknowledged, none lost, none executed twice; "
               "recovery median %.1f ms, min %.1f, max %.1f\n",
-              recovery.size(), static_cast<unsigned long long>(d.acked), median, sorted.front(), sorted.back());
+              recovery.size(), seconds, static_cast<unsigned long long>(d.acked), median, sorted.front(), sorted.back());
   if (const std::string path = a.str("--json"); !path.empty()) {
     std::FILE* f = std::fopen(path.c_str(), "w");
     CHECK(f != nullptr);
-    std::fprintf(f, "{\"rounds\": %zu, \"request_rate_per_s\": %llu, \"acknowledged\": %llu, \"lost\": 0, \"executed_twice\": 0,\n \"recovery_ms_median\": %.1f, "
+    std::fprintf(f, "{\"rounds\": %zu, \"target_rate_per_s\": %llu, \"load_seconds\": %.0f, \"acknowledged\": %llu, \"lost\": 0, \"executed_twice\": 0,\n \"recovery_ms_median\": %.1f, "
                  "\"recovery_ms_min\": %.1f, \"recovery_ms_max\": %.1f,\n \"recovery_ms\": [",
-                 recovery.size(), static_cast<unsigned long long>(rate), static_cast<unsigned long long>(d.acked), median, sorted.front(), sorted.back());
+                 recovery.size(), static_cast<unsigned long long>(rate), seconds, static_cast<unsigned long long>(d.acked), median, sorted.front(), sorted.back());
     for (std::size_t i = 0; i < recovery.size(); ++i) std::fprintf(f, "%s%.1f", i ? ", " : "", recovery[i]);
     std::fprintf(f, "]}\n");
     std::fclose(f);

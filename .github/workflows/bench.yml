@@ -1,0 +1,22 @@
+name: bench
+on:
+  workflow_dispatch:
+    inputs:
+      ref: {description: "Commit, tag or branch to measure", default: "main"}
+      runs: {description: "Runs per configuration", default: "5"}
+      name: {description: "Directory on results-inbox", default: "bench"}
+permissions:
+  contents: write
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.ref }}", fetch-depth: 0}
+      - run: sudo apt-get install -y valgrind > /dev/null
+      - run: cmake -S . -B build && cmake --build build -j4 --target engine_bench fsync_bench cluster_bench rex_server
+      - run: |
+          bench/run_all.sh build out ${{ inputs.runs }}
+          tools/env_json.sh > out/env.json
+          tools/push_results.sh out ${{ inputs.name }}
