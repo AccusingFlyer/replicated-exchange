@@ -5,11 +5,14 @@
 //   levels     slab of price levels
 //   sides      per symbol and side, a sorted array of (price key, level) with the best price at the end
 #pragma once
+#include <sys/mman.h>
+
 #include <algorithm>
 #include <bit>
 #include <cassert>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <memory>
 #include <new>
 #include <stdexcept>
@@ -25,15 +28,32 @@ struct EngineConfig {
   std::uint32_t max_levels_per_side = 1u << 12;  // distinct prices on one side of one symbol
 };
 
-// Fixed-size zeroed array. calloc hands large blocks out as untouched zero pages, so capacity that is never
+// Dense: accessed all over, so back it with 2 MiB pages where the kernel allows. Random access to tens of
+// megabytes through 4 KiB pages misses the TLB on almost every order. Sparse: mostly untouched, so huge pages
+// would commit memory that is never used.
+enum class Pages { Dense, Sparse };
+
+// Fixed-size zeroed array. Large blocks come from the kernel as untouched zero pages, so capacity that is never
 // used costs address space rather than memory.
 template <class T>
 class FixedArray {
   static_assert(std::is_trivially_copyable_v<T>);
 
  public:
-  explicit FixedArray(std::size_t n) : n_(n), p_(static_cast<T*>(std::calloc(n ? n : 1, sizeof(T)))) {
-    if (!p_) throw std::bad_alloc();
+  explicit FixedArray(std::size_t n, Pages pages = Pages::Sparse) : n_(n) {
+    constexpr std::size_t kHuge = std::size_t{2} << 20;
+    const std::size_t bytes = n * sizeof(T);
+    if (pages == Pages::Dense && bytes >= kHuge) {
+      const std::size_t rounded = (bytes + kHuge - 1) / kHuge * kHuge;
+      void* p = std::aligned_alloc(kHuge, rounded);
+      if (!p) throw std::bad_alloc();
+      p_.reset(static_cast<T*>(p));
+      ::madvise(p, rounded, MADV_HUGEPAGE);  // a hint; failure only costs speed
+      std::memset(p, 0, bytes);
+    } else {
+      p_.reset(static_cast<T*>(std::calloc(n ? n : 1, sizeof(T))));
+      if (!p_) throw std::bad_alloc();
+    }
   }
   T& operator[](std::size_t i) {
     assert(i < n_);
@@ -80,12 +100,13 @@ class BookStore {
 
   explicit BookStore(const EngineConfig& cfg)
       : cfg_(validated(cfg)),
-        orders_(cfg.max_orders),
+        orders_(cfg.max_orders, Pages::Dense),
         levels_(std::min<std::uint64_t>(cfg.max_orders,
-                                        2ull * cfg.max_symbols * cfg.max_levels_per_side)),
+                                        2ull * cfg.max_symbols * cfg.max_levels_per_side),
+                Pages::Dense),
         side_count_(2ull * cfg.max_symbols),
         side_refs_(2ull * cfg.max_symbols * cfg.max_levels_per_side),
-        index_(std::bit_ceil(2ull * cfg.max_orders)),
+        index_(std::bit_ceil(2ull * cfg.max_orders), Pages::Dense),
         index_mask_(index_.size() - 1),
         index_shift_(64 - std::countr_zero(index_.size())) {}
 
