@@ -2,10 +2,10 @@
   "benchmark": "replicated round trip, 3 processes on one machine, loopback TCP",
   "durable": true, "acknowledged_after": "fdatasync on a majority",
   "offered_per_s": 10000, "runs": 5, "seconds_per_run": 10, "warmup_seconds": 2, "connections": 4, "spin_us": 0,
-  "requests_measured": 500000, "unanswered": 0, "latency_from": "scheduled send time",
-  "latency_us_p50": {"median": 557.1, "min": 548.9, "max": 622.6},
-  "latency_us_p99": {"median": 95420.4, "min": 77594.6, "max": 327155.7},
-  "latency_us_p999": {"median": 131072.0, "min": 106954.8, "max": 419430.4},
-  "latency_us_max": {"median": 136765.0, "min": 115564.4, "max": 425968.9},
-  "acknowledged_per_s": {"median": 9999.6, "min": 9916.2, "max": 9999.7}
+  "requests_measured": 500000, "unanswered": 0, "leader_changes": 0, "latency_from": "scheduled send time",
+  "latency_us_p50": {"median": 182.3, "min": 180.2, "max": 182.3},
+  "latency_us_p99": {"median": 294.9, "min": 282.6, "max": 315.4},
+  "latency_us_p999": {"median": 729.1, "min": 454.7, "max": 1097.7},
+  "latency_us_max": {"median": 2822.6, "min": 1337.2, "max": 6922.3},
+  "acknowledged_per_s": {"median": 9999.9, "min": 9999.8, "max": 9999.9}
 }

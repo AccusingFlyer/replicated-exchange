@@ -2,10 +2,10 @@
   "benchmark": "matching only, one thread",
   "flow": "synthetic", "symbols": 1000, "resting_orders": 500000, "warmup_commands": 518508, "commands": 5000000, "runs": 5, "seed": 1, "pinned": true,
   "events": 5361681, "trades": 338871, "digest": "5e0e3cc238a760d9", "timer_overhead_ns": 20.0,
-  "million_commands_per_s": {"median": 5.75, "min": 5.24, "max": 5.83},
-  "million_commands_per_s_batched": {"median": 7.46, "min": 6.78, "max": 7.58},
-  "latency_ns_p50": {"median": 202.99, "min": 202.99, "max": 212.24},
-  "latency_ns_p99": {"median": 622.08, "min": 615.91, "max": 646.73},
-  "latency_ns_p999": {"median": 924.06, "min": 887.09, "max": 1133.61},
-  "latency_ns_max": {"median": 99577.81, "min": 47300.21, "max": 238113.45}
+  "million_commands_per_s": {"median": 6.72, "min": 6.25, "max": 6.90},
+  "million_commands_per_s_batched": {"median": 8.29, "min": 8.14, "max": 8.44},
+  "latency_ns_p50": {"median": 210.00, "min": 201.11, "max": 215.93},
+  "latency_ns_p99": {"median": 615.93, "min": 598.15, "max": 633.71},
+  "latency_ns_p999": {"median": 781.86, "min": 758.16, "max": 805.56},
+  "latency_ns_max": {"median": 105126.28, "min": 103320.34, "max": 109149.29}
 }
