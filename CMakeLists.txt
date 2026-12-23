@@ -43,6 +43,8 @@ rex_test(spsc_test)
 target_link_libraries(spsc_test Threads::Threads)
 add_executable(kill_test tests/kill_test.cpp)
 target_link_libraries(kill_test Threads::Threads)
+add_executable(cluster_bench bench/cluster_bench.cpp)
+target_link_libraries(cluster_bench Threads::Threads)
 add_test(NAME kill_test COMMAND kill_test $<TARGET_FILE:rex_server> --rounds 5)
 
 if(SANITIZE)

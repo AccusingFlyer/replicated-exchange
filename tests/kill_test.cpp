@@ -50,7 +50,6 @@ struct Driver {
 
   void on_reply(std::uint32_t id, const Reply& r, Clock::time_point now) {
     ++acked;
-    leader = r.leader;
     if (id <= kLedgers) {
       const Qty want = kInitial - static_cast<Qty>(r.seq - 1);
       if (r.result.leaves != want) {
@@ -113,7 +112,6 @@ struct Driver {
   std::uint64_t seq_at_kill[kLedgers + 2] = {};
   double recovery_ms = 0;
   std::uint64_t acked = 0;
-  std::uint32_t leader = 0;
 };
 
 }  // namespace
@@ -130,8 +128,14 @@ int main(int argc, char** argv) {
   for (std::uint64_t round = 0; round < rounds; ++round) {
     const std::uint64_t before = d.acked;
     d.run_until(Clock::now() + (round ? 700ms : 1500ms), true);
-    CHECK(d.acked > before && d.leader != 0);
-    const std::uint32_t victim = d.leader;
+    CHECK(d.acked > before);
+    // Ask the nodes instead of trusting the last reply: killing a node that has just lost leadership would record
+    // a "recovery" of a few milliseconds.
+    const std::uint32_t victim = cluster.leader();
+    if (victim == 0) {  // an election is under way for some other reason; try this round again
+      --round;
+      continue;
+    }
     cluster.stop(victim, SIGKILL);
     d.mark_kill();
     const auto give_up = Clock::now() + 20s;

@@ -59,7 +59,7 @@ int main(int argc, char** argv) {
   }
   const double timer_ns = static_cast<double>(overhead.quantile(0.5)) / ticks;
 
-  std::vector<double> rate, q50, q99, q999, qmax;
+  std::vector<double> rate, batched, q50, q99, q999, qmax;
   std::uint32_t resting_now = 0;
   std::uint64_t digest = 0, events = 0, trades = 0;
   for (std::uint64_t r = 0; r < runs; ++r) {
@@ -81,6 +81,21 @@ int main(int argc, char** argv) {
       digest = sink.digest;
       events = sink.events;
       trades = sink.trades;
+    }
+    {  // the same work with the command stream visible in advance
+      MatchingEngine eng(flow.engine);
+      eng.book().prefault();
+      DigestSink sink;
+      for (const Command& c : flow.warmup) eng.apply(c, sink);
+      sink = {};
+      const auto t0 = tsc_begin();
+      eng.apply_batch(flow.measured, sink);
+      const auto t1 = tsc_end();
+      batched.push_back(static_cast<double>(flow.measured.size()) * ticks * 1000 / static_cast<double>(t1 - t0));
+      if (sink.digest != digest) {
+        std::fprintf(stderr, "batched run differs\n");
+        return 1;
+      }
     }
     {  // timed one command at a time, on a fresh engine
       MatchingEngine eng(flow.engine);
@@ -113,7 +128,7 @@ int main(int argc, char** argv) {
                 static_cast<unsigned long long>(digest), timer_ns);
   out += line;
   const std::pair<const char*, const std::vector<double>*> rows[] = {
-      {"million_commands_per_s", &rate}, {"latency_ns_p50", &q50}, {"latency_ns_p99", &q99}, {"latency_ns_p999", &q999}, {"latency_ns_max", &qmax}};
+      {"million_commands_per_s", &rate}, {"million_commands_per_s_batched", &batched}, {"latency_ns_p50", &q50}, {"latency_ns_p99", &q99}, {"latency_ns_p999", &q999}, {"latency_ns_max", &qmax}};
   for (const auto& [name, v] : rows) {
     const Summary s = summarize(*v);
     std::snprintf(line, sizeof line, "  \"%s\": {\"median\": %.2f, \"min\": %.2f, \"max\": %.2f}%s\n", name, s.median, s.min, s.max,
