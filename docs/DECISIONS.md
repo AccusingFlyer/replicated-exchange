@@ -46,3 +46,6 @@ One or two lines each: what was chosen, and why the alternative lost.
 - **Expanding search from the best price, then bisection.** Profiling put 41% of instructions and 62% of simulated last-level read misses in the linear scan it replaced.
 - **2 MiB pages for order nodes, levels and the id index only.** The per-side price arrays stay on 4 KiB pages, because most of that space is never touched and huge pages would commit all of it.
 - **`apply_batch` prefetches id lookups six commands ahead.** It is a throughput figure and is reported separately from one-at-a-time matching.
+
+## Publishing
+- **The benchmark workflow runs on three separate runners, and all three are published.** GitHub assigns machines whose CPUs and disks differ several-fold. The headline is the run with the middle durable p99 at 10,000 requests per second, a rule chosen after seeing the first run (which was a fast machine) and before the other two.

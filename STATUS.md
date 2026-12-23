@@ -7,7 +7,7 @@
 | 2 | Raft core and simulator, planted bugs | done |
 | 3 | Exchange on Raft, sessions, snapshots | done |
 | 4 | TCP cluster, `kill -9` test | done |
-| 5 | Nasdaq parser and validation | full-day run done, 98.40% (5,729,527 of 5,822,741); final run at the tag pending |
+| 5 | Nasdaq parser and validation | full-day run done, 98.39% (5,729,527 of 5,822,741); final run at the tag pending |
 | 6 | Profile and optimize | done |
 | 7 | Final campaigns and benchmarks | measured commit `570c612`; workflows below |
 | 8 | README, study guide, resume bullets | drafted; `{{...}}` markers wait for final numbers |

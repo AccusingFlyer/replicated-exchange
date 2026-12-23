@@ -38,3 +38,39 @@ execution is applied to the order Nasdaq named, so that one disagreement does no
 auction totals. Trades later cancelled with `B` still count, because the exchange did select the order.
 
 **Session split.** Results are also split by before, during and after regular hours, using the feed's own system events.
+
+---
+
+# Results
+
+Added after the runs. Everything above this line is as it was before the first one. Source:
+[`results/nasdaq/validate.json`](../results/nasdaq/validate.json), the whole of December 30, 2019. Percentages are
+rounded down.
+
+**268,744,780 messages. 5,729,527 of 5,822,741 executions matched: 98.39%.** No malformed message, unknown order,
+duplicate reference or over-execution. At the end of the day the book was empty.
+
+| Category | Executions | Matched | Rate | Better price available | Not first in queue |
+|---|---:|---:|---:|---:|---:|
+| `E`, displayed price | 5,722,824 | 5,712,259 | 99.81% | 0 | 10,565 |
+| `C` printable, other price | 91,408 | 12,888 | 14.09% | 0 | 78,520 |
+| `C` non-printable, auctions | 8,509 | 4,380 | 51.47% | 273 | 3,856 |
+| **Total** | **5,822,741** | **5,729,527** | **98.39%** | **273** | **92,941** |
+
+## What explains the mismatches
+
+**Executions at another price (`C`).** In 82,345 of the 82,376 cases where an older order was passed over, the trade was
+at a better price for the incoming order than the book displayed. This is what one would see from resting orders that
+display one price but are ranked at a better, hidden one: they go first because their real price is better. A
+displayed-price engine cannot see that. This is an inference from the prices; the feed does not state it.
+
+**Auctions.** An auction executes many orders at a single price in one step, with its own priority rules. This engine has
+no auction, so there is no reason for the order to agree.
+
+**Displayed price, but an older order passed over (10,565 cases, 0.18% of `E`).** Known: 85% happen before 10:00, 1,475 of
+them in the first minute; they are spread over 436 stocks and led by busy ones (MSFT 1,075, AAPL 651, TSLA 572). The
+passed-over order was still there afterwards, and usually traded soon after. Unknown: the reason. Self-trade prevention
+or order attributes that the feed does not carry could do this. Nothing in the data confirms either.
+
+**Locked or crossed books.** 2,630 added orders met or crossed the other side of the displayed book. They are added as the
+feed says, without matching.

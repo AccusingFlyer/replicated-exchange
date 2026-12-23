@@ -42,14 +42,25 @@ flowchart LR
 the state machine, the storage format and the message encoding that the server runs, and replaces only sockets, files
 and time.
 
-**The tests are tested.** {{PLANTED}} builds each contain one deliberate bug, such as a skipped `fsync` or the unsafe
+**The tests are tested.** Twelve builds each contain one deliberate bug, such as a skipped `fsync` or the unsafe
 commit from Figure 8 of the Raft paper. The simulator catches every one: [fault report](docs/FAULT_REPORT.md).
 
 ## Against real Nasdaq data
 
-{{NASDAQ}}
+One full day (December 30, 2019) of Nasdaq's public sample feed, 268,744,780 messages. For every execution the feed
+reports against a displayed order, the engine gets an equivalent incoming order and must pick **the same resting order**.
 
-Definitions, fixed before the first run: [`docs/VALIDATION.md`](docs/VALIDATION.md).
+| | Executions | Same order picked |
+|---|---:|---:|
+| **All** | **5,822,741** | **98.39%** |
+| at the displayed price | 5,722,824 | 99.81% |
+| at another price (mostly better than displayed) | 91,408 | 14.09% |
+| in auctions, which this engine does not have | 8,509 | 51.47% |
+
+Nothing is excluded from the total. The [validation report](docs/VALIDATION.md) explains each kind of mismatch, and says
+where the cause is unknown.
+
+The definitions were committed before the first run.
 
 ## Reproduce it
 
