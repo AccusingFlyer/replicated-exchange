@@ -331,6 +331,50 @@ void reordering_does_not_cause_a_storm() {
               static_cast<unsigned long long>(sent));
 }
 
+// Regression test for a bug found by a long campaign (about one seed in 400,000). When collecting votes takes longer
+// than the election timeout, every candidate used to give up and start over just before it won.
+void slow_votes_still_elect_a_stable_leader() {
+  constexpr std::uint64_t kDelay = 4;  // ticks per message and per disk write; the timeout is 3 to 5 ticks
+  for (std::uint64_t seed = 1; seed <= 20; ++seed) {
+    std::map<NodeId, std::unique_ptr<Raft>> nodes;
+    for (NodeId i = 1; i <= 3; ++i) {
+      Config cfg;
+      cfg.id = i;
+      cfg.election_ticks = 3;
+      cfg.seed = seed * 10 + i;
+      nodes[i] = std::make_unique<Raft>(cfg, Restored{});
+    }
+    std::multimap<std::uint64_t, Message> net;
+    std::multimap<std::uint64_t, std::pair<NodeId, std::uint64_t>> disk;
+    std::uint64_t commits_seen = 0;
+    for (std::uint64_t now = 0; now < 3000 && commits_seen < 50; ++now) {
+      auto pump = [&](NodeId i) {
+        Output o = nodes[i]->take_output();
+        for (Message& m : o.messages) net.emplace(now + kDelay, std::move(m));
+        if (o.write) disk.emplace(now + kDelay, std::pair{i, o.write->seq});
+      };
+      for (; !disk.empty() && disk.begin()->first <= now; disk.erase(disk.begin())) {
+        const auto [i, seq] = disk.begin()->second;
+        nodes[i]->on_persisted(seq);
+        pump(i);
+      }
+      for (; !net.empty() && net.begin()->first <= now; net.erase(net.begin())) {
+        const NodeId to = net.begin()->second.to;
+        nodes[to]->step(std::move(net.begin()->second));
+        pump(to);
+      }
+      for (NodeId i = 1; i <= 3; ++i) {
+        const Index before = nodes[i]->commit_index();
+        nodes[i]->tick();
+        if (nodes[i]->is_leader() && nodes[i]->last_index() == before) nodes[i]->propose(bytes(1));
+        pump(i);
+        if (nodes[i]->is_leader()) commits_seen = std::max(commits_seen, nodes[i]->commit_index());
+      }
+    }
+    CHECK(commits_seen >= 50);
+  }
+}
+
 }  // namespace
 
 int main() {
@@ -341,5 +385,6 @@ int main() {
   RUN(rejoining_node_does_not_depose_leader);
   RUN(slow_follower_gets_snapshot);
   RUN(reordering_does_not_cause_a_storm);
+  RUN(slow_votes_still_elect_a_stable_leader);
   RUN(late_snapshot_keeps_acknowledged_suffix);
 }

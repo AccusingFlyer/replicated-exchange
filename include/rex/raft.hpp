@@ -129,7 +129,7 @@ class Raft {
   void tick() {
     ++elapsed_;
     if (role_ == Role::Leader) {
-      if (elapsed_ >= cfg_.election_ticks) {
+      if (elapsed_ >= patience()) {
         elapsed_ = 0;
         // A leader cut off from a majority steps down so that its clients look elsewhere.
         std::uint32_t active = 1;
@@ -353,9 +353,15 @@ class Raft {
     reset_election_timer();
   }
 
+  // Raft needs an election timeout well above the time to collect votes, which includes disk syncs. If that does not
+  // hold, every candidate gives up just before its votes arrive, forever. So wait longer after repeated failures.
+  std::uint32_t patience() const {
+    const std::uint32_t doublings = elections_lost_ < 2 ? 0 : std::min(elections_lost_ - 1, 5u);
+    return cfg_.election_ticks << doublings;
+  }
   void reset_election_timer() {
     elapsed_ = 0;
-    timeout_ = cfg_.election_ticks + static_cast<std::uint32_t>(rng_.below(cfg_.election_ticks));
+    timeout_ = patience() + static_cast<std::uint32_t>(rng_.below(patience()));
   }
 
   // The pre-vote round asks "would you vote for me?" without changing any term, so a node that was cut off
@@ -363,6 +369,7 @@ class Raft {
   void campaign(Role role) {
     role_ = role;
     leader_ = 0;
+    if (role == Role::Candidate) ++elections_lost_;  // until proven otherwise
     reset_election_timer();
     if (role == Role::Candidate) set_hard_state(hs_.term + 1, cfg_.id);
     for (Peer& p : peers_) p.vote_granted = false;
@@ -479,7 +486,10 @@ class Raft {
 #ifdef REX_BUG_COMMIT_PAST_MATCH
     commit_ = std::max(commit_, std::min(m.commit, last_index()));
 #else
-    commit_ = std::max(commit_, std::min(m.commit, end));
+    if (std::min(m.commit, end) > commit_) {
+      commit_ = std::min(m.commit, end);
+      elections_lost_ = 0;  // a commit, not just a new leader, shows that timeouts are long enough
+    }
 #endif
     acknowledge(m, end);
   }
@@ -574,6 +584,7 @@ class Raft {
     if (term_at(n) != hs_.term) return;
 #endif
     commit_ = n;
+    elections_lost_ = 0;
   }
 
   Message append_message(NodeId to, Index prev) const {
@@ -647,6 +658,7 @@ class Raft {
   Role role_ = Role::Follower;
   NodeId leader_ = 0;
   std::uint32_t elapsed_ = 0, timeout_ = 0, heartbeat_elapsed_ = 0;
+  std::uint32_t elections_lost_ = 0;  // elections this node started since it last saw a commit
 
   // Entries (base_index_, last_index()]; the entry at base_index_ is known only by its term.
   std::deque<Entry> log_;
