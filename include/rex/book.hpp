@@ -210,9 +210,27 @@ class BookStore {
   }
 
   // Number of levels strictly worse than `key`, i.e. the position of `key` in the sorted array.
+  // Most activity is close to the best price, at the end, so search outwards from there with growing steps and
+  // then bisect. Cost grows with the logarithm of the distance from the best price, not of the book's depth.
   static std::uint32_t position(const LevelRef* r, std::uint32_t n, std::uint32_t key) {
-    while (n > 0 && r[n - 1].key >= key) --n;
-    return n;
+    std::uint32_t hi = n, step = 1;  // every level at or after `hi` has a key >= `key`
+    while (hi > 0) {
+      const std::uint32_t probe = hi > step ? hi - step : 0;
+      if (r[probe].key < key) {
+        std::uint32_t lo = probe + 1;  // every level before `lo` has a smaller key
+        while (lo < hi) {
+          const std::uint32_t mid = lo + (hi - lo) / 2;
+          if (r[mid].key < key)
+            lo = mid + 1;
+          else
+            hi = mid;
+        }
+        return lo;
+      }
+      hi = probe;
+      step *= 2;
+    }
+    return 0;
   }
 
   std::uint32_t find_or_create_level(std::uint32_t s, Side side, Price price) {
