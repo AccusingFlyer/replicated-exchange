@@ -49,6 +49,7 @@ Msg add(std::uint64_t ref, Side side, Price price, Qty qty) {
   m.side = side;
   m.price = price;
   m.shares = qty;
+  m.timestamp = 1000;
   return m;
 }
 Msg exec(std::uint64_t ref, Qty qty) {
@@ -56,6 +57,7 @@ Msg exec(std::uint64_t ref, Qty qty) {
   m.type = 'E';
   m.ref = ref;
   m.shares = qty;
+  m.timestamp = 1000;
   return m;
 }
 
