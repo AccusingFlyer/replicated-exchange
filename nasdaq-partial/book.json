@@ -1,0 +1,18 @@
+{
+  "messages": 53726703,
+  "bytes": 1671911931,
+  "malformed": 0,
+  "duplicate_reference": 0,
+  "unknown_reference": 0,
+  "more_shares_than_resting": 0,
+  "bad_order": 0,
+  "capacity_exceeded": 0,
+  "engine_disagreed": 0,
+  "adds_that_locked_or_crossed": 272,
+  "max_resting_orders": 1731096,
+  "messages_by_type": {"A": 22876317, "C": 18115, "D": 21467636, "E": 918524, "F": 993326, "H": 8918, "I": 1076122, "J": 8, "K": 3, "L": 215091, "P": 220221, "Q": 8911, "R": 8906, "S": 3, "U": 4845187, "V": 1, "X": 1060477, "Y": 8937},
+  "total": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0},
+  "E": {"before_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "regular_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "after_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}},
+  "C_printable": {"before_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "regular_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "after_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}},
+  "C_non_printable": {"before_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "regular_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "after_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}}
+}
