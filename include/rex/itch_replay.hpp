@@ -15,7 +15,26 @@ struct Tally {
   std::uint64_t executions = 0, matched = 0, better_price = 0, not_first = 0;
 };
 
+// How an order came to rest, as far as the feed tells.
+enum class Origin : std::uint8_t { Add, AddAttributed, ReplaceNewPrice, ReplaceSamePriceSmaller, ReplaceSamePriceLarger };
+inline constexpr const char* kOriginNames[] = {"add", "add_attributed", "replace_new_price", "replace_same_price_not_larger",
+                                               "replace_same_price_larger"};
+
+// What the feed says about executions where an older order at the same price was passed over. These numbers explain
+// mismatches; they do not change what counts as one.
+struct Diagnosis {
+  std::uint64_t cases = 0;
+  std::uint64_t better_for_taker = 0, same_price = 0, worse_for_taker = 0;  // execution price against displayed price
+  std::uint64_t executed_origin[5] = {}, skipped_origin[5] = {};
+  std::uint64_t ahead_one = 0, ahead_2_to_5 = 0, ahead_more = 0;  // orders that were passed over
+  // What happened next to the order at the head of the queue.
+  std::uint64_t head_canceled_1ms = 0, head_traded_1ms = 0, head_canceled_later = 0, head_traded_later = 0;
+  std::uint64_t first_minute = 0;    // of regular hours
+  std::uint64_t executed_is_newest = 0;  // the executed order was the last in the queue
+};
+
 struct ReplayStats {
+  Diagnosis diagnosis[2];  // E, C
   std::uint64_t messages = 0, bytes = 0;
   std::uint64_t by_type[256] = {};
   std::uint64_t malformed = 0;
@@ -46,7 +65,8 @@ struct ReplayStats {
 
 class Replay {
  public:
-  Replay(const EngineConfig& cfg, Mode mode) : engine_(cfg), mode_(mode) {}
+  Replay(const EngineConfig& cfg, Mode mode)
+      : engine_(cfg), mode_(mode), notes_(mode == Mode::Validate ? cfg.max_orders : 0) {}
 
   void on_message(View raw) {
     ++stats_.messages;
@@ -61,16 +81,20 @@ class Replay {
   }
 
   void apply(const Msg& m) {
+    now_ = m.timestamp;
     switch (m.type) {
-      case 'A':
-      case 'F': return add(m.ref, m.locate, m.side, m.price, m.shares);
+      case 'A': return add(m.ref, m.locate, m.side, m.price, m.shares, Origin::Add);
+      case 'F': return add(m.ref, m.locate, m.side, m.price, m.shares, Origin::AddAttributed);
       case 'E':
       case 'C': return execute(m);
       case 'X': return cancel(m.ref, m.shares);
       case 'D': return cancel(m.ref, 0);
       case 'U': return replace(m);
       case 'S':
-        if (m.code == 'Q') session_ = 1;
+        if (m.code == 'Q') {
+          session_ = 1;
+          opened_ = m.timestamp;
+        }
         if (m.code == 'M') session_ = 2;
         return;
       default: return;
@@ -82,7 +106,7 @@ class Replay {
 
  private:
   // Displayed orders are added without matching: the feed says they rest, so the exchange did not trade them.
-  void add(OrderId ref, SymbolId sym, Side side, Price price, Qty qty) {
+  void add(OrderId ref, SymbolId sym, Side side, Price price, Qty qty, Origin origin) {
     if (ref == 0 || qty == 0 || price == 0 || sym >= engine_.book().config().max_symbols) {
       ++stats_.bad_order;
       return;
@@ -96,6 +120,7 @@ class Replay {
       ++stats_.capacity;
       return;
     }
+    if (mode_ == Mode::Validate) notes_[b.find(ref)] = Note{0, origin, 0};
     if (b.size() > stats_.max_orders) stats_.max_orders = b.size();
     const std::uint32_t other = b.best(sym, opposite(side));
     if (other != BookStore::kNil) {
@@ -111,6 +136,7 @@ class Replay {
       ++stats_.unknown_ref;
       return;
     }
+    settle(slot, false);
     take(slot, shares ? shares : b.order(slot).qty);
   }
 
@@ -131,9 +157,13 @@ class Replay {
       ++stats_.unknown_ref;
       return;
     }
+    settle(slot, false);
     const BookStore::Order old = b.order(slot);
     b.remove(slot);
-    add(m.new_ref, old.symbol(), old.side(), m.price, m.shares);
+    add(m.new_ref, old.symbol(), old.side(), m.price, m.shares,
+        m.price != old.price    ? Origin::ReplaceNewPrice
+        : m.shares <= old.qty ? Origin::ReplaceSamePriceSmaller
+                              : Origin::ReplaceSamePriceLarger);
   }
 
   void execute(const Msg& m) {
@@ -145,6 +175,7 @@ class Replay {
     }
     if (mode_ == Mode::Book) return take(slot, m.shares);
 
+    settle(slot, true);
     const BookStore::Order named = b.order(slot);
     Tally& t = stats_.tally[m.type == 'E' ? 0 : m.printable ? 1 : 2][session_];
     ++t.executions;
@@ -157,6 +188,7 @@ class Replay {
     }
     if (b.level(best).head != slot) {
       ++t.not_first;
+      diagnose(m, slot);
       return take(slot, m.shares);
     }
     if (m.shares > named.qty) return take(slot, m.shares);  // counted as a feed error and as unmatched
@@ -181,11 +213,54 @@ class Replay {
       ++stats_.engine_disagreed;
   }
 
+  struct Note {
+    std::uint64_t skipped_at;  // time of the last execution that passed this order over, 0 if none is pending
+    Origin origin;
+    std::uint8_t which;  // index into ReplayStats::diagnosis for that execution
+  };
+
+  void diagnose(const Msg& m, std::uint32_t slot) {
+    const BookStore& b = engine_.book();
+    const BookStore::Order& o = b.order(slot);
+    const std::uint32_t head = b.level(o.level).head;
+    const std::uint8_t which = m.type == 'C';
+    Diagnosis& d = stats_.diagnosis[which];
+    ++d.cases;
+    if (m.type == 'E' || m.price == o.price)
+      ++d.same_price;
+    else if ((m.price > o.price) == (o.side() == Side::Buy))  // a resting buyer paid more: good for the taker
+      ++d.better_for_taker;
+    else
+      ++d.worse_for_taker;
+    ++d.executed_origin[static_cast<int>(notes_[slot].origin)];
+    ++d.skipped_origin[static_cast<int>(notes_[head].origin)];
+    std::uint32_t ahead = 0;
+    for (std::uint32_t p = o.prev; p != BookStore::kNil && ahead < 6; p = b.order(p).prev) ++ahead;
+    ++(ahead == 1 ? d.ahead_one : ahead < 6 ? d.ahead_2_to_5 : d.ahead_more);
+    d.first_minute += session_ == 1 && now_ - opened_ < 60'000'000'000ull;
+    d.executed_is_newest += o.next == BookStore::kNil;
+    if (notes_[head].skipped_at == 0) {
+      notes_[head].skipped_at = now_;
+      notes_[head].which = which;
+    }
+  }
+
+  // The next thing that happens to an order that was passed over.
+  void settle(std::uint32_t slot, bool traded) {
+    if (mode_ == Mode::Book || notes_[slot].skipped_at == 0) return;
+    Diagnosis& d = stats_.diagnosis[notes_[slot].which];
+    const bool soon = now_ - notes_[slot].skipped_at <= 1'000'000;
+    ++(traded ? (soon ? d.head_traded_1ms : d.head_traded_later) : (soon ? d.head_canceled_1ms : d.head_canceled_later));
+    notes_[slot].skipped_at = 0;
+  }
+
   static constexpr OrderId kIncoming = ~OrderId{0};  // never rests, so it can be reused
 
   MatchingEngine engine_;
   Mode mode_;
   int session_ = 0;
+  std::uint64_t now_ = 0, opened_ = 0;
+  FixedArray<Note> notes_;  // by order slot; validation mode only
   ReplayStats stats_;
 };
 
@@ -261,7 +336,40 @@ inline std::string to_json(const ReplayStats& s) {
     std::snprintf(line, sizeof line, "  \"%s\": {", kinds[k]);
     out += line;
     for (int w = 0; w < 3; ++w) tally(sessions[w], s.tally[k][w], w < 2 ? ", " : "}");
-    out += k < 2 ? ",\n" : "\n";
+    out += ",\n";
+  }
+  for (int k = 0; k < 2; ++k) {
+    const Diagnosis& d = s.diagnosis[k];
+    out += k ? "  \"passed_over_C\": {" : "  \"passed_over_E\": {";
+    const std::pair<const char*, std::uint64_t> rows[] = {
+        {"cases", d.cases},
+        {"price_better_for_taker_than_displayed", d.better_for_taker},
+        {"price_as_displayed", d.same_price},
+        {"price_worse_for_taker_than_displayed", d.worse_for_taker},
+        {"one_order_ahead", d.ahead_one},
+        {"two_to_five_ahead", d.ahead_2_to_5},
+        {"more_ahead", d.ahead_more},
+        {"executed_order_was_last_in_queue", d.executed_is_newest},
+        {"in_first_minute_of_regular_hours", d.first_minute},
+        {"distinct_heads_canceled_within_1ms", d.head_canceled_1ms},
+        {"distinct_heads_traded_within_1ms", d.head_traded_1ms},
+        {"distinct_heads_canceled_later", d.head_canceled_later},
+        {"distinct_heads_traded_later", d.head_traded_later},
+    };
+    for (const auto& [name, v] : rows) {
+      std::snprintf(line, sizeof line, "\"%s\": %llu, ", name, static_cast<unsigned long long>(v));
+      out += line;
+    }
+    for (int side = 0; side < 2; ++side) {
+      out += side ? ", \"head_origin\": {" : "\"executed_origin\": {";
+      for (int i = 0; i < 5; ++i) {
+        std::snprintf(line, sizeof line, "%s\"%s\": %llu", i ? ", " : "", kOriginNames[i],
+                      static_cast<unsigned long long>((side ? d.skipped_origin : d.executed_origin)[i]));
+        out += line;
+      }
+      out += "}";
+    }
+    out += k ? "}\n" : "},\n";
   }
   return out + "}\n";
 }

@@ -49,6 +49,7 @@ Msg add(std::uint64_t ref, Side side, Price price, Qty qty) {
   m.side = side;
   m.price = price;
   m.shares = qty;
+  m.timestamp = 1000;
   return m;
 }
 Msg exec(std::uint64_t ref, Qty qty) {
@@ -56,6 +57,7 @@ Msg exec(std::uint64_t ref, Qty qty) {
   m.type = 'E';
   m.ref = ref;
   m.shares = qty;
+  m.timestamp = 1000;
   return m;
 }
 
@@ -75,6 +77,8 @@ void mismatches_are_classified() {
   CHECK_EQ(t.not_first, 1u);
   CHECK_EQ(t.better_price, 1u);
   CHECK_EQ(r.stats().unknown_ref, 1u);
+  const Diagnosis& d = r.stats().diagnosis[0];
+  CHECK(d.cases == 1 && d.ahead_one == 1 && d.executed_is_newest == 1 && d.head_traded_1ms == 1 && d.same_price == 1);
   CHECK_EQ(r.engine().book().size(), 1u);
 }
 
