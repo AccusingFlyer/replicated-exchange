@@ -58,8 +58,9 @@ class Writer {
   template <class T>
   void put(const T& v) {
     static_assert(std::has_unique_object_representations_v<T>, "padding would leak indeterminate bytes");
-    const auto* p = reinterpret_cast<const std::uint8_t*>(&v);
-    out_.insert(out_.end(), p, p + sizeof(T));
+    const std::size_t at = out_.size();
+    out_.resize(at + sizeof(T));
+    std::memcpy(out_.data() + at, &v, sizeof(T));
   }
   void put_bytes(ByteView b) {
     put(static_cast<std::uint32_t>(b.size()));
@@ -127,7 +128,7 @@ inline raft::Entry decode_entry(Reader& r) {
 }
 
 inline void encode_message(Bytes& out, const raft::Message& m) {
-  std::size_t size = 64 + (m.snapshot ? m.snapshot->size() : 0);
+  std::size_t size = 72 + (m.snapshot ? m.snapshot->size() : 0);
   for (const auto& e : m.entries) size += 21 + (e.data ? e.data->size() : 0);
   out.reserve(out.size() + size);
   Writer w(out);
@@ -140,6 +141,7 @@ inline void encode_message(Bytes& out, const raft::Message& m) {
   w.put(m.log_term);
   w.put(m.commit);
   w.put(m.hint);
+  w.put(m.round);
   w.put(static_cast<std::uint32_t>(m.entries.size()));
   for (const auto& e : m.entries) encode_entry(w, e);
   w.put(static_cast<std::uint8_t>(m.snapshot != nullptr));
@@ -160,6 +162,7 @@ inline std::optional<raft::Message> decode_message(ByteView in) {
   m.log_term = r.get<std::uint64_t>();
   m.commit = r.get<std::uint64_t>();
   m.hint = r.get<std::uint64_t>();
+  m.round = r.get<std::uint64_t>();
   const auto n = r.get<std::uint32_t>();
   if (n > r.remaining() / 17) return std::nullopt;  // smallest entry is 17 bytes
   m.entries.reserve(n);

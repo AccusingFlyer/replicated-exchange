@@ -285,6 +285,52 @@ void late_snapshot_keeps_acknowledged_suffix() {
   CHECK(!f.take_installed_snapshot());
 }
 
+// Regression test for a bug the simulator found. On a network that reorders, every message that arrives early is
+// rejected. The leader used to resend its whole window for every rejection; the copies were reordered in turn, and
+// traffic grew without bound. Catching up on n entries must take a number of messages of order n.
+void reordering_does_not_cause_a_storm() {
+  constexpr Index kBacklog = 400;
+  Config cfg;
+  cfg.max_append_entries = 2;
+  Restored full;
+  full.hard_state = {1, 1};
+  for (Index i = 1; i <= kBacklog; ++i) full.entries.push_back(Entry{1, i, bytes(1)});
+  cfg.id = 1;
+  Raft leader(cfg, full);
+  cfg.id = 2;
+  Raft follower(cfg, Restored{});
+  rex::Rng rng(1);
+  std::multimap<std::uint64_t, Message> net;  // by arrival time: usually 1, sometimes up to 200 later
+  std::uint64_t now = 0, sent = 0;
+  auto pump = [&](Raft& r) {
+    for (int i = 0; i < 2; ++i) {  // the second round releases what waited for the disk
+      Output o = r.take_output();
+      if (o.write) r.on_persisted(o.write->seq);
+      for (Message& m : o.messages) {
+        ++sent;
+        const std::uint64_t arrival = now + 1 + (rng.chance(3, 10) ? rng.below(200) : 0);
+        if (m.to != 3) net.emplace(arrival, std::move(m));
+      }
+    }
+  };
+  for (; follower.last_index() <= kBacklog; ++now) {
+    CHECK(sent < 40 * kBacklog);
+    if (now % 10 == 0) {
+      leader.tick();
+      pump(leader);
+    }
+    while (!net.empty() && net.begin()->first <= now) {
+      Message m = std::move(net.begin()->second);
+      net.erase(net.begin());
+      Raft& to = m.to == 1 ? leader : follower;
+      to.step(std::move(m));
+      pump(to);
+    }
+  }
+  std::printf("     caught up on %llu entries with %llu messages\n", static_cast<unsigned long long>(kBacklog),
+              static_cast<unsigned long long>(sent));
+}
+
 }  // namespace
 
 int main() {
@@ -294,5 +340,6 @@ int main() {
   RUN(figure_8);
   RUN(rejoining_node_does_not_depose_leader);
   RUN(slow_follower_gets_snapshot);
+  RUN(reordering_does_not_cause_a_storm);
   RUN(late_snapshot_keeps_acknowledged_suffix);
 }

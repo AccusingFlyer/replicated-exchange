@@ -1,6 +1,7 @@
 // One node of the replicated exchange: Raft, the state machine and client replies.
 // Like the Raft core it does no I/O; the simulator and the TCP server are both thin drivers around it.
 #pragma once
+#include <map>
 #include <memory>
 #include <stdexcept>
 #include <vector>
@@ -50,6 +51,23 @@ class Replica {
   void on_request(const Request& q) {
     if (!raft_->is_leader()) return refuse(q, Status::NotLeader);
     if (raft_->last_index() - raft_->commit_index() >= cfg_.max_uncommitted) return refuse(q, Status::Busy);
+#ifndef REX_BUG_NO_DEDUP
+    if (auto done = exchange_->already_executed(q)) {
+      ++answered_retries_;
+      done->leader = static_cast<std::uint8_t>(raft_->id());
+      return replies_.push_back(*done);
+    }
+    // A retry of something already in this leader's log would only make the log longer. The state machine still
+    // removes duplicates that arrive through different leaders.
+    if (proposed_term_ != raft_->term()) {
+      proposed_term_ = raft_->term();
+      proposed_.clear();
+    }
+    std::uint64_t& highest = proposed_[q.client];
+    if (q.seq <= highest) return;
+    if (q.seq != std::max(highest, exchange_->last_seq(q.client)) + 1) return refuse(q, Status::Gap);
+    highest = q.seq;
+#endif
     batch_.push_back(q);
     if (batch_.size() >= cfg_.max_batch) flush();
   }
@@ -66,6 +84,9 @@ class Replica {
     raft::Output o = raft_->take_output();
     return ReplicaOutput{std::move(o.write), std::move(o.messages), std::exchange(replies_, {})};
   }
+
+  // Retries the leader answered from committed state, without using the log. Local statistic.
+  std::uint64_t answered_retries() const { return answered_retries_; }
 
   const raft::Raft& raft() const { return *raft_; }
   const Exchange& exchange() const { return *exchange_; }
@@ -113,6 +134,9 @@ class Replica {
   std::unique_ptr<Exchange> exchange_;
   std::unique_ptr<raft::Raft> raft_;
   std::vector<Request> batch_;
+  raft::Term proposed_term_ = 0;
+  std::map<std::uint64_t, std::uint64_t> proposed_;  // client -> highest sequence number proposed in this term
+  std::uint64_t answered_retries_ = 0;
   std::vector<Reply> replies_;
 };
 

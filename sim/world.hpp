@@ -17,11 +17,11 @@ namespace rex::sim {
 
 struct Stats {
   std::uint64_t virtual_us = 0, events = 0, trace_hash = 0;
-  std::uint64_t crashes = 0, power_losses = 0, mid_io_crashes = 0, restarts = 0;
+  std::uint64_t crashes = 0, power_losses = 0, mid_io_crashes = 0, ambushes = 0, restarts = 0;
   std::uint64_t partitions = 0, one_way_partitions = 0, heals = 0;
   std::uint64_t messages = 0, dropped = 0, duplicated = 0, blocked = 0;
   std::uint64_t elections_won = 0, committed_entries = 0, snapshots_installed = 0;
-  std::uint64_t submitted = 0, acknowledged = 0, acked_during_faults = 0, retransmits = 0, duplicates_suppressed = 0;
+  std::uint64_t max_queue = 0, submitted = 0, acknowledged = 0, acked_during_faults = 0, retransmits = 0, duplicates_suppressed = 0;
   DiskStats disk;
 
   void add(const Stats& o) {
@@ -31,6 +31,7 @@ struct Stats {
     crashes += o.crashes;
     power_losses += o.power_losses;
     mid_io_crashes += o.mid_io_crashes;
+    ambushes += o.ambushes;
     restarts += o.restarts;
     partitions += o.partitions;
     one_way_partitions += o.one_way_partitions;
@@ -42,6 +43,7 @@ struct Stats {
     elections_won += o.elections_won;
     committed_entries += o.committed_entries;
     snapshots_installed += o.snapshots_installed;
+    max_queue = std::max(max_queue, o.max_queue);
     submitted += o.submitted;
     acknowledged += o.acknowledged;
     acked_during_faults += o.acked_during_faults;
@@ -69,10 +71,11 @@ class World {
     cfg_.exchange.max_sessions = 8;
     cfg_.exchange.session_window = 16;
     cfg_.raft.nodes = kNodes;
-    cfg_.raft.max_append_entries = rng_.range(1, 64);
-    cfg_.raft.max_inflight_entries = rng_.range(1, 256);
+    cfg_.raft.max_append_entries = rng_.chance(1, 3) ? 1 : rng_.range(1, 64);
+    cfg_.raft.max_inflight_entries = rng_.range(1, 1024);
     cfg_.snapshot_every = rng_.chance(1, 5) ? 1000000 : rng_.range(10, 400);
-    cfg_.snapshot_retain = rng_.below(40);
+    // With a large value a follower that was away catches up through a long run of small appends.
+    cfg_.snapshot_retain = rng_.chance(1, 2) ? rng_.below(40) : rng_.below(3000);
     cfg_.max_batch = rng_.range(1, 32);
     fault_end_ = opt.faults ? rng_.range(1'000'000, 6'000'000) : 1'000'000;
     fault_mean_ = rng_.range(20'000, 400'000);
@@ -80,6 +83,12 @@ class World {
     jitter_ = rng_.range(10, 10'000);
     sync_us_ = rng_.range(50, 10'000);
     crash_bias_ = rng_.range(1, 8);
+    // Short, tightly spaced election timeouts make split votes and rival candidates common.
+    cfg_.raft.election_ticks = static_cast<std::uint32_t>(rng_.chance(1, 2) ? 10 : rng_.range(3, 10));
+    ambush_permille_ = rng_.chance(1, 2) ? 0 : rng_.range(20, 300);
+    straggler_permille_ = rng_.chance(1, 2) ? 20 : rng_.range(20, 300);
+    straggler_us_ = rng_.range(5'000, 200'000);
+    quick_restart_pct_ = rng_.range(10, 95);
     set_loss();
     checker_ = std::make_unique<Checker>(kNodes, cfg_.exchange.engine);
     nodes_.resize(kNodes + 1);
@@ -108,6 +117,8 @@ class World {
   Stats run() {
     const std::uint64_t deadline = fault_end_ + kRecoveryLimit;
     while (!finished()) {
+      stats_.max_queue = std::max<std::uint64_t>(stats_.max_queue, heap_.size());
+      if (heap_.size() > kMaxInFlight) Checker::fail("progress", "message storm: the cluster floods its own network");
       if (heap_.empty()) Checker::fail("progress", "simulation ran out of events");
       std::pop_heap(heap_.begin(), heap_.end(), Later{});
       Ev e = std::move(heap_.back());
@@ -146,10 +157,12 @@ class World {
   static constexpr std::uint64_t kTickUs = 10'000;
   static constexpr std::uint64_t kClientTimer = 50'000;
   static constexpr std::uint64_t kClientTimeout = 300'000;
+  static constexpr std::uint64_t kRetryPause = 5'000;
   static constexpr std::uint64_t kRecoveryLimit = 30'000'000;
+  static constexpr std::size_t kMaxInFlight = 50'000;  // a healthy run stays far below this
   static constexpr std::uint64_t kOpsAfterFaults = 20;
 
-  enum class Kind : std::uint8_t { Tick, Message, SyncDone, Restart, Fault, EndFaults, ToNode, ToClient, ClientStep, ClientTimer };
+  enum class Kind : std::uint8_t { Tick, Message, SyncDone, Restart, Fault, EndFaults, ToNode, ToClient, ClientStep, ClientTimer, ClientRetry, MutedCrash };
   struct Ev {
     std::uint64_t t, id;
     Kind kind;
@@ -170,6 +183,8 @@ class World {
     std::vector<raft::Write> pending;
     std::uint64_t syncing = 0;  // seq being made durable; 0 if the disk is idle
     std::uint64_t sync_factor = 1;
+    raft::Term led_term = 0;            // latest term this node was seen leading, and
+    raft::Index first_own_index = 0;    // the index of its first entry in that term
     bool up() const { return replica != nullptr; }
   };
   struct Client {
@@ -179,6 +194,7 @@ class World {
     std::uint64_t last_progress, last_resend;
     std::uint64_t think_us;
     std::uint64_t after_faults = 0;
+    bool retry_scheduled = false;
     std::vector<Ack> acks{};
   };
 
@@ -194,7 +210,7 @@ class World {
     if (!e.data.empty()) hash_ = hash_bytes(e.data.data(), e.data.size(), hash_);
     if (!opt_.trace) return;
     static const char* const names[] = {"tick",       "message", "sync_done", "restart",     "fault",
-                                        "end_faults", "request", "reply",     "client_step", "client_timer"};
+                                        "end_faults", "request", "reply",     "client_step", "client_timer", "client_retry", "muted_crash"};
     if (e.kind != Kind::Tick && e.kind != Kind::ClientStep && e.kind != Kind::ClientTimer) {
       std::printf("%10.3f ms  %-10s to=%u from=%u", static_cast<double>(e.t) / 1000, names[static_cast<int>(e.kind)],
                   e.target, e.from);
@@ -205,6 +221,11 @@ class World {
                       ull(m->term), ull(m->index), ull(m->log_term), ull(m->commit), m->entries.size(),
                       m->reject ? " reject" : "");
         }
+      }
+      if (e.kind == Kind::ToNode) std::printf(" client=%llu seq=%llu", ull(Reader(e.data).get<Request>().client), ull(Reader(e.data).get<Request>().seq));
+      if (e.kind == Kind::ToClient) {
+        const auto r = Reader(e.data).get<Reply>();
+        std::printf(" seq=%llu status=%d leader=%d", ull(r.seq), static_cast<int>(r.status), r.leader);
       }
       std::printf("\n");
     }
@@ -229,9 +250,16 @@ class World {
         inject();
         return schedule(1 + rng_.below(2 * fault_mean_), Kind::Fault, 0);
       case Kind::EndFaults: return end_faults();
+      case Kind::MutedCrash:
+        for (std::uint32_t o = 1; o <= kNodes; ++o) cut_[e.target][o] = false;
+        if (nodes_[e.target].up() && nodes_[e.target].incarnation == e.incarnation && !faults_over_) crash(e.target);
+        return;
       case Kind::ToClient: return on_reply(e);
       case Kind::ClientStep: return client_step(e.target);
       case Kind::ClientTimer: return client_timer(e.target);
+      case Kind::ClientRetry:
+        clients_[e.target - 1].retry_scheduled = false;
+        return resend(clients_[e.target - 1]);
     }
   }
 
@@ -271,7 +299,7 @@ class World {
     n.disk->crash(rng_, power);
     ++n.incarnation;  // events addressed to the old process are ignored
     note(power ? "power loss" : "process crash", id);
-    const std::uint64_t down = faults_over_ ? 1000 : rng_.chance(1, 2) ? rng_.below(5'000) : rng_.below(1'500'000);
+    const std::uint64_t down = faults_over_ ? 1000 : rng_.chance(quick_restart_pct_, 100) ? rng_.below(5'000) : rng_.below(1'500'000);
     schedule(down, Kind::Restart, id, n.incarnation);
   }
 
@@ -305,6 +333,8 @@ class World {
     }
   }
 
+  bool lie_in_wait() { return opt_.faults && now_ < fault_end_ && rng_.below(1000) < ambush_permille_; }
+
   void drain(raft::NodeId id) {
     Node& n = nodes_[id];
     ReplicaOutput o = n.replica->poll();
@@ -313,15 +343,42 @@ class World {
       n.pending.push_back(std::move(*o.write));
     }
     checker_->on_step(id, n.replica->raft());
+    bool ambush = false;
+    const raft::Raft& raft = n.replica->raft();
+    if (raft.is_leader() && n.led_term != raft.term()) {
+      n.led_term = raft.term();
+      n.first_own_index = raft.last_index();
+    }
+    // A leader that has not yet committed an entry of its own term is where Figure 8 lives.
+    // Either kill it on the spot, or cut its outgoing links first so that its latest entries reach only its own
+    // disk before it dies.
+    if (raft.is_leader() && raft.commit_index() < n.first_own_index && lie_in_wait()) {
+      if (rng_.chance(1, 2)) {
+        ambush = true;
+      } else {
+        ++stats_.one_way_partitions;
+        note("mute new leader", id);
+        for (std::uint32_t to = 1; to <= kNodes; ++to)
+          if (to != id) cut_[id][to] = true;
+        schedule(rng_.range(1'000, 60'000), Kind::MutedCrash, id, n.incarnation);
+      }
+    }
     for (const raft::Message& m : o.messages) {
       Bytes b;
       encode_message(b, m);
       transmit(id, m.to, Kind::Message, m.to, std::move(b));
+      // Moments where a crash is most likely to expose a missing sync or a forgotten promise.
+      const bool promise = (m.type == raft::MsgType::VoteResp && !m.reject) || m.type == raft::MsgType::Vote;
+      ambush = ambush || (promise && lie_in_wait());
     }
     for (const Reply& r : o.replies) {
       Bytes b;
       Writer(b).put(r);
       transmit(id, kClientSide, Kind::ToClient, static_cast<std::uint32_t>(r.client), std::move(b));
+    }
+    if (ambush) {
+      ++stats_.ambushes;
+      return crash(id);
     }
     // Group commit: everything issued while the disk was busy goes into the next sync.
     if (n.syncing == 0 && !n.pending.empty()) {
@@ -355,7 +412,7 @@ class World {
   std::uint64_t delay() {
     // Mostly short with an occasional long straggler, which is what produces reordering.
     const std::uint64_t d = base_delay_ + rng_.below(jitter_);
-    return rng_.chance(1, 50) && !faults_over_ ? d + rng_.below(200'000) : d;
+    return rng_.below(1000) < straggler_permille_ && !faults_over_ ? d + rng_.below(straggler_us_) : d;
   }
   void set_loss() {
     drop_permille_ = !opt_.faults || rng_.chance(1, 3) ? 0 : rng_.below(rng_.chance(1, 4) ? 300 : 50);
@@ -485,11 +542,12 @@ class World {
         Checker::fail("session", "an unanswered request was refused for good");
       return;
     }
-    // NotLeader, Gap or Busy: try again, at most once per burst of refusals.
-    if (now_ - c.last_resend < 20'000) return;
+    // NotLeader, Gap or Busy: send everything again, but let a burst of refusals cause only one resend.
     if (rep.status == Status::NotLeader)
       c.target = rep.leader ? rep.leader : static_cast<raft::NodeId>(rng_.range(1, kNodes));
-    resend(c);
+    if (c.retry_scheduled) return;
+    c.retry_scheduled = true;
+    schedule(kRetryPause, Kind::ClientRetry, e.target);
   }
 
   bool finished() const {
@@ -512,6 +570,7 @@ class World {
   bool cut_[kNodes + 1][kNodes + 1] = {};
   bool faults_over_ = false;
   std::uint64_t fault_end_ = 0, fault_mean_ = 0, base_delay_ = 0, jitter_ = 0, sync_us_ = 0, crash_bias_ = 0;
+  std::uint64_t ambush_permille_ = 0, straggler_permille_ = 0, straggler_us_ = 1, quick_restart_pct_ = 50;
   std::uint64_t drop_permille_ = 0, dup_permille_ = 0;
   Stats stats_;
 };

@@ -9,3 +9,31 @@ One or two lines each: what was chosen, and why the alternative lost.
 - **Replace always loses queue priority; a partial cancel keeps it.** Same as Nasdaq's rules, and it keeps replace equal to cancel plus new.
 - **Self-trade prevention is out of scope.** The engine has no notion of beneficial owner.
 - **Events have no hidden padding**, so "byte-identical" is a `memcmp`, not a field-by-field comparison.
+
+## Consensus
+- **The Raft core and the replica do no I/O.** The simulator then tests the code that runs in the server, not a model of it.
+- **The core holds back every message that promises something about its disk** until the driver confirms the write. Leaving that rule to each driver means writing it, and getting it wrong, twice.
+- **Leader sends entries before its own fsync finishes** and counts its own copy only once durable. This is safe (Raft thesis 10.2.1) and overlaps the disk writes of leader and followers.
+- **Pre-vote and check-quorum.** A node returning from a partition does not depose a working leader, and a leader without a majority stops accepting orders.
+- **Reads go through the log**, so they are linearizable with no extra argument. ReadIndex would be cheaper, but reads are not this system's bottleneck. Per-node statistics are labelled possibly stale.
+- **Snapshots are one message.** Chunking matters for gigabytes; this state is megabytes.
+- **Append messages carry a round number.** Found necessary by the simulator: without it, a reordering network set off a retransmission storm.
+- **Membership changes are out of scope.**
+
+## Storage
+- **One append-only file per generation; a snapshot starts a new file.** Old files go only after the new one and its directory entry are synced. No rename step, no separate snapshot and log to keep consistent.
+- **Recovery rewrites state into a fresh file** instead of truncating a torn tail, so the crash-during-recovery case is the same code as the snapshot case.
+- **A failed fsync ends the process.** The kernel may have dropped the dirty pages, so retrying can report success for lost data.
+
+## Exactly-once execution
+- **Client sessions with contiguous sequence numbers.** The server keeps the last N results per client, and a client never has more than N requests outstanding, so a retry always finds its result.
+- **Results are fixed-size summaries with a digest of every event**, because one order can cause any number of fills and all of them would have to be stored for retries.
+- **The leader answers retries of executed requests directly and ignores retries already in its log.** Found necessary by the simulator: retries used to grow the log faster than a slow network drained it.
+- **Sessions never expire.** Expiry needs a replicated clock; the table is bounded and refuses new clients when full.
+
+## Processes
+- **Three threads: network, engine, log.** One slow fsync then delays acknowledgements but not heartbeats or replication.
+- **Blocking wake-ups with optional spinning.** The benchmark machines have 4 virtual CPUs for three nodes and a client, so permanent spinning would starve the others.
+
+## Simulator
+- **State-aware faults.** Purely random crashes almost never hit the windows behind Figure 8 or a forgotten vote (several minutes of runs found neither). Crashing nodes right after they vote or win finds both within a few thousand seeds.

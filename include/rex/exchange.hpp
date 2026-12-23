@@ -6,6 +6,7 @@
 // answer survives leader changes, restarts and log compaction.
 #pragma once
 #include <map>
+#include <optional>
 #include <stdexcept>
 #include <vector>
 
@@ -113,11 +114,7 @@ class Exchange {
 #ifndef REX_BUG_NO_DEDUP
     if (q.seq <= s.last_seq) {
       ++duplicates_;
-      if (q.seq == 0 || s.last_seq - q.seq >= cfg_.session_window)
-        rep.status = Status::Expired;
-      else
-        rep.result = s.results[q.seq % cfg_.session_window];
-      return rep;
+      return recall(s, q);
     }
 #endif
     if (q.seq > s.last_seq + 1) {
@@ -130,6 +127,20 @@ class Exchange {
     ++executed_;
     digest_ = hash_combine(hash_combine(digest_, q.client), rep.result.digest);
     return rep;
+  }
+
+  // The stored answer if this request was already executed. Lets a leader answer a retry without another trip
+  // through the log: everything in this state is committed, so the answer can no longer change.
+  std::optional<Reply> already_executed(const Request& q) const {
+    const auto it = sessions_.find(q.client);
+    if (it == sessions_.end() || q.seq > it->second.last_seq) return std::nullopt;
+    return recall(it->second, q);
+  }
+
+  // Highest request number executed for this client, 0 if none.
+  std::uint64_t last_seq(std::uint64_t client) const {
+    const auto it = sessions_.find(client);
+    return it == sessions_.end() ? 0 : it->second.last_seq;
   }
 
   // Cheap running digest of everything executed so far; equal histories give equal digests.
@@ -210,6 +221,17 @@ class Exchange {
     std::uint64_t last_seq;
     std::vector<Result> results;  // ring indexed by seq % session_window
   };
+
+  Reply recall(const Session& s, const Request& q) const {
+    Reply rep;
+    rep.client = q.client;
+    rep.seq = q.seq;
+    if (q.seq == 0 || s.last_seq - q.seq >= cfg_.session_window)
+      rep.status = Status::Expired;
+    else
+      rep.result = s.results[q.seq % cfg_.session_window];
+    return rep;
+  }
 
   static bool owns(std::uint64_t client, OrderId id) { return id >> 32 == client; }
 

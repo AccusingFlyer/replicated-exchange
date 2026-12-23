@@ -62,6 +62,9 @@ struct Message {
   Term log_term = 0;
   Index commit = 0;     // Append: leader's commit index
   Index hint = 0;       // rejected AppendResp: where the leader should try next
+  // Append and Snapshot: counts how often the leader has rewound this follower; echoed in the AppendResp. The
+  // leader acts on a rejection only if it answers something sent since the last rewind.
+  std::uint64_t round = 0;
   bool reject = false;  // responses only
   std::vector<Entry> entries;
   Payload snapshot;
@@ -263,6 +266,7 @@ class Raft {
     Index match = 0;  // highest index known to be durable and identical on the follower
     Index next = 1;   // next index to send
     Flow flow = Flow::Probe;
+    std::uint64_t round = 0;
     bool probe_sent = false;  // Probe: wait for an answer or the next heartbeat
     bool recent_active = false;
     bool vote_granted = false;
@@ -313,6 +317,7 @@ class Raft {
     r.type = type;
     r.to = m.from;
     r.term = hs_.term;
+    r.round = m.round;
     r.reject = reject;
     return r;
   }
@@ -524,22 +529,37 @@ class Raft {
     Peer& p = peers_[m.from];
     p.recent_active = true;
     if (m.reject) {
-      if (p.flow == Flow::Snapshot || m.index <= p.match) return;  // stale
-      if (p.flow == Flow::Probe && m.index != p.next - 1) return;  // answer to an older probe
-      p.flow = Flow::Probe;
-      p.next = std::max(p.match + 1, std::min(m.index, m.hint + 1));
-      p.probe_sent = false;
-      return;
+      // Without the round checks here and below, reordering sets off a storm: every message that arrives early
+      // is rejected, a rejection followed by any late success resends the whole window, and the copies are
+      // reordered in turn.
+#ifdef REX_BUG_RETRANSMIT_STORM
+      if (p.flow == Flow::Snapshot || m.index <= p.match) return;
+      if (p.flow == Flow::Probe && m.index != p.next - 1) return;
+#else
+      if (p.flow == Flow::Snapshot || m.round != p.round || m.index <= p.match) return;
+#endif
+      return rewind(p, std::max(p.match + 1, std::min(m.index, m.hint + 1)));
     }
     if (m.index > last_index()) return;  // cannot happen with correct peers
     if (m.index > p.match) p.match = m.index;
     p.next = std::max(p.next, p.match + 1);
-    if (p.flow == Flow::Probe || (p.flow == Flow::Snapshot && p.match >= base_index_)) {
+#ifdef REX_BUG_RETRANSMIT_STORM
+    const bool answers_probe = true;
+#else
+    const bool answers_probe = m.round == p.round;
+#endif
+    if ((p.flow == Flow::Probe && answers_probe) || (p.flow == Flow::Snapshot && p.match >= base_index_)) {
       p.flow = Flow::Replicate;
       p.next = p.match + 1;
-      p.probe_sent = false;
     }
     advance_commit();
+  }
+
+  static void rewind(Peer& p, Index next) {
+    p.flow = Flow::Probe;
+    p.next = next;
+    p.probe_sent = false;
+    ++p.round;
   }
 
   void advance_commit() {
@@ -564,6 +584,7 @@ class Raft {
     m.index = prev;
     m.log_term = term_at(prev);
     m.commit = commit_;
+    m.round = peers_[to].round;
     return m;
   }
 
@@ -572,15 +593,14 @@ class Raft {
     p.probe_sent = false;
     if (p.flow == Flow::Snapshot) {
       if (++p.snapshot_ticks * cfg_.heartbeat_ticks >= cfg_.snapshot_retry_ticks) {
-        p.flow = Flow::Probe;  // the snapshot was probably lost; replicate() sends it again
-        p.next = p.match + 1;
-        return;
+        return rewind(p, p.match + 1);  // the snapshot was probably lost; replicate() sends it again
       }
       // Keeps the follower from starting an election while it installs the snapshot. Index 0 always matches.
       Message m;
       m.type = MsgType::Append;
       m.to = to;
       m.term = hs_.term;
+      m.round = p.round;
       return send(std::move(m));
     }
     if (p.next - 1 < base_index_) return;  // replicate() sends a snapshot
@@ -599,6 +619,7 @@ class Raft {
       m.index = snapshot_.index;
       m.log_term = snapshot_.term;
       m.snapshot = snapshot_.data;
+      m.round = p.round;
       p.flow = Flow::Snapshot;
       p.snapshot_ticks = 0;
       return send(std::move(m));
