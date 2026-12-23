@@ -77,6 +77,7 @@ class World {
     // With a large value a follower that was away catches up through a long run of small appends.
     cfg_.snapshot_retain = rng_.chance(1, 2) ? rng_.below(40) : rng_.below(3000);
     cfg_.max_batch = rng_.range(1, 32);
+    if (rng_.chance(1, 3)) cfg_.max_uncommitted = rng_.range(3, 40);  // makes the leader answer Busy
     fault_end_ = opt.faults ? rng_.range(1'000'000, 6'000'000) : 1'000'000;
     fault_mean_ = rng_.range(20'000, 400'000);
     base_delay_ = rng_.range(50, 5'000);
