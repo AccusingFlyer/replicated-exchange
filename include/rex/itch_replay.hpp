@@ -1,6 +1,8 @@
 // Replays an ITCH feed into the engine. docs/VALIDATION.md defines what is counted.
 #pragma once
+#include <algorithm>
 #include <cstdio>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -31,6 +33,8 @@ struct Diagnosis {
   std::uint64_t head_canceled_1ms = 0, head_traded_1ms = 0, head_canceled_later = 0, head_traded_later = 0;
   std::uint64_t first_minute = 0;    // of regular hours
   std::uint64_t executed_is_newest = 0;  // the executed order was the last in the queue
+  std::map<std::string, std::uint64_t> by_stock;
+  std::map<std::uint32_t, std::uint64_t> by_time;  // hhmm of the start of the five-minute interval
 };
 
 struct ReplayStats {
@@ -90,6 +94,14 @@ class Replay {
       case 'X': return cancel(m.ref, m.shares);
       case 'D': return cancel(m.ref, 0);
       case 'U': return replace(m);
+      case 'R': {
+        std::string name(m.stock, 8);
+        name.erase(name.find_last_not_of(' ') + 1);
+        for (char& c : name)
+          if (c < '!' || c > '~' || c == '"' || c == '\\') c = '?';  // safe to print as JSON
+        names_[m.locate] = std::move(name);
+        return;
+      }
       case 'S':
         if (m.code == 'Q') {
           session_ = 1;
@@ -238,6 +250,9 @@ class Replay {
     for (std::uint32_t p = o.prev; p != BookStore::kNil && ahead < 6; p = b.order(p).prev) ++ahead;
     ++(ahead == 1 ? d.ahead_one : ahead < 6 ? d.ahead_2_to_5 : d.ahead_more);
     d.first_minute += session_ == 1 && now_ - opened_ < 60'000'000'000ull;
+    ++d.by_stock[names_[m.locate]];
+    const auto minutes = static_cast<std::uint32_t>(now_ / 60'000'000'000ull);
+    ++d.by_time[minutes / 60 * 100 + minutes % 60 / 5 * 5];
     d.executed_is_newest += o.next == BookStore::kNil;
     if (notes_[head].skipped_at == 0) {
       notes_[head].skipped_at = now_;
@@ -260,6 +275,7 @@ class Replay {
   Mode mode_;
   int session_ = 0;
   std::uint64_t now_ = 0, opened_ = 0;
+  std::map<std::uint16_t, std::string> names_;
   FixedArray<Note> notes_;  // by order slot; validation mode only
   ReplayStats stats_;
 };
@@ -369,6 +385,23 @@ inline std::string to_json(const ReplayStats& s) {
       }
       out += "}";
     }
+    std::vector<std::pair<std::uint64_t, std::string>> top;
+    for (const auto& [name, n] : d.by_stock) top.emplace_back(n, name);
+    std::sort(top.rbegin(), top.rend());
+    std::snprintf(line, sizeof line, ", \"stocks\": %zu, \"top_stocks\": {", top.size());
+    out += line;
+    for (std::size_t i = 0; i < top.size() && i < 10; ++i) {
+      std::snprintf(line, sizeof line, "%s\"%s\": %llu", i ? ", " : "", top[i].second.c_str(), static_cast<unsigned long long>(top[i].first));
+      out += line;
+    }
+    out += "}, \"by_five_minutes\": {";
+    bool head = true;
+    for (const auto& [t, n] : d.by_time) {
+      std::snprintf(line, sizeof line, "%s\"%04u\": %llu", head ? "" : ", ", t, static_cast<unsigned long long>(n));
+      out += line;
+      head = false;
+    }
+    out += "}";
     out += k ? "}\n" : "},\n";
   }
   return out + "}\n";

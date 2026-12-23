@@ -50,6 +50,7 @@ struct Msg {
   std::uint32_t price = 0;        // A F C U P, in 1/10000 USD
   Side side = Side::Buy;          // A F
   bool printable = true;          // C
+  char stock[8] = {};             // R
   char code = 0;                  // S: event code. H: trading state. Q: cross type
 };
 
@@ -100,6 +101,7 @@ inline Error parse(View b, Msg& m) {
       m.shares = be32(p + 20);
       m.price = be32(p + 32);
       break;
+    case 'R': std::memcpy(m.stock, p + 11, 8); break;
     case 'S': m.code = static_cast<char>(p[11]); break;
     case 'H': m.code = static_cast<char>(p[19]); break;
     case 'Q': m.code = static_cast<char>(p[39]); break;
