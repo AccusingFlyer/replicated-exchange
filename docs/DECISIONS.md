@@ -18,6 +18,7 @@ One or two lines each: what was chosen, and why the alternative lost.
 - **Reads go through the log**, so they are linearizable with no extra argument. ReadIndex would be cheaper, but reads are not this system's bottleneck. Per-node statistics are labelled possibly stale.
 - **Snapshots are one message.** Chunking matters for gigabytes; this state is megabytes.
 - **Append messages carry a round number.** Found necessary by the simulator: without it, a reordering network set off a retransmission storm.
+- **Election timeouts double after repeated failures, until a commit is seen.** A long campaign found clusters whose disks were slower than their timeout: every candidate gave up just before its votes arrived. Raft assumes this away; one mis-set parameter should not stop an exchange for good.
 - **Membership changes are out of scope.**
 
 ## Storage
