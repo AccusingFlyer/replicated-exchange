@@ -1,0 +1,10 @@
+{
+  "benchmark": "matching only, one thread",
+  "flow": "synthetic", "symbols": 1000, "resting_orders": 500000, "warmup_commands": 518508, "commands": 5000000, "runs": 5, "seed": 1, "pinned": true,
+  "events": 5361681, "trades": 338871, "digest": "5e0e3cc238a760d9", "timer_overhead_ns": 14.3,
+  "million_commands_per_s": {"median": 4.37, "min": 4.36, "max": 4.50},
+  "latency_ns_p50": {"median": 280.30, "min": 277.44, "max": 286.03},
+  "latency_ns_p99": {"median": 881.71, "min": 870.25, "max": 893.16},
+  "latency_ns_p999": {"median": 1305.56, "min": 1294.10, "max": 1317.02},
+  "latency_ns_max": {"median": 62664.73, "min": 54648.80, "max": 71688.02}
+}
