@@ -1,0 +1,11 @@
+{
+  "benchmark": "matching only, one thread",
+  "flow": "derived from Nasdaq ITCH", "symbols": 16384, "resting_orders": 1718636, "warmup_commands": 40042496, "commands": 39957504, "runs": 5, "seed": 1, "pinned": true,
+  "events": 40675983, "trades": 717475, "digest": "3c81a236b2f28c18", "timer_overhead_ns": 29.9,
+  "million_commands_per_s": {"median": 7.60, "min": 6.80, "max": 7.73},
+  "million_commands_per_s_batched": {"median": 11.10, "min": 10.68, "max": 11.32},
+  "latency_ns_p50": {"median": 171.34, "min": 161.53, "max": 181.16},
+  "latency_ns_p99": {"median": 621.17, "min": 581.91, "max": 673.51},
+  "latency_ns_p999": {"median": 941.77, "min": 876.34, "max": 1020.28},
+  "latency_ns_max": {"median": 74389.60, "min": 47709.66, "max": 99997.72}
+}
