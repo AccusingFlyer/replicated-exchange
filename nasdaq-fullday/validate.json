@@ -1,0 +1,20 @@
+{
+  "messages": 268744780,
+  "bytes": 8251407909,
+  "malformed": 0,
+  "duplicate_reference": 0,
+  "unknown_reference": 0,
+  "more_shares_than_resting": 0,
+  "bad_order": 0,
+  "capacity_exceeded": 0,
+  "engine_disagreed": 0,
+  "adds_that_locked_or_crossed": 2630,
+  "max_resting_orders": 1924078,
+  "messages_by_type": {"A": 117145568, "C": 99917, "D": 114360997, "E": 5722824, "F": 1485888, "H": 8966, "I": 4024315, "J": 34, "K": 3, "L": 215161, "P": 1218602, "Q": 17836, "R": 8906, "S": 6, "U": 21639067, "V": 1, "X": 2787676, "Y": 9013},
+  "total": {"executions": 5822741, "matched": 5729527, "better_price_available": 273, "not_first_in_queue": 92941},
+  "E": {"before_hours": {"executions": 28753, "matched": 28753, "better_price_available": 0, "not_first_in_queue": 0}, "regular_hours": {"executions": 5683178, "matched": 5672613, "better_price_available": 0, "not_first_in_queue": 10565}, "after_hours": {"executions": 10893, "matched": 10893, "better_price_available": 0, "not_first_in_queue": 0}},
+  "C_printable": {"before_hours": {"executions": 0, "matched": 0, "better_price_available": 0, "not_first_in_queue": 0}, "regular_hours": {"executions": 91402, "matched": 12884, "better_price_available": 0, "not_first_in_queue": 78518}, "after_hours": {"executions": 6, "matched": 4, "better_price_available": 0, "not_first_in_queue": 2}},
+  "C_non_printable": {"before_hours": {"executions": 1, "matched": 1, "better_price_available": 0, "not_first_in_queue": 0}, "regular_hours": {"executions": 5897, "matched": 1795, "better_price_available": 273, "not_first_in_queue": 3829}, "after_hours": {"executions": 2611, "matched": 2584, "better_price_available": 0, "not_first_in_queue": 27}},
+  "passed_over_E": {"cases": 10565, "price_better_for_taker_than_displayed": 0, "price_as_displayed": 10565, "price_worse_for_taker_than_displayed": 0, "one_order_ahead": 3649, "two_to_five_ahead": 3854, "more_ahead": 3062, "executed_order_was_last_in_queue": 406, "in_first_minute_of_regular_hours": 1475, "distinct_heads_canceled_within_1ms": 8, "distinct_heads_traded_within_1ms": 1254, "distinct_heads_canceled_later": 75, "distinct_heads_traded_later": 255, "executed_origin": {"add": 10492, "add_attributed": 73, "replace_new_price": 0, "replace_same_price_not_larger": 0, "replace_same_price_larger": 0}, "head_origin": {"add": 10564, "add_attributed": 0, "replace_new_price": 1, "replace_same_price_not_larger": 0, "replace_same_price_larger": 0}},
+  "passed_over_C": {"cases": 82376, "price_better_for_taker_than_displayed": 82345, "price_as_displayed": 20, "price_worse_for_taker_than_displayed": 11, "one_order_ahead": 5910, "two_to_five_ahead": 23133, "more_ahead": 53333, "executed_order_was_last_in_queue": 24690, "in_first_minute_of_regular_hours": 291, "distinct_heads_canceled_within_1ms": 1868, "distinct_heads_traded_within_1ms": 1497, "distinct_heads_canceled_later": 28124, "distinct_heads_traded_later": 11295, "executed_origin": {"add": 75939, "add_attributed": 0, "replace_new_price": 156, "replace_same_price_not_larger": 6273, "replace_same_price_larger": 8}, "head_origin": {"add": 69303, "add_attributed": 41, "replace_new_price": 13026, "replace_same_price_not_larger": 6, "replace_same_price_larger": 0}}
+}
