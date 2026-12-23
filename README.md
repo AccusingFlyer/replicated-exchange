@@ -12,9 +12,9 @@ by a deterministic fault simulator and checked against a full day of real Nasdaq
 | | |
 |---|---|
 | Same resting order as Nasdaq | **98.39%** of 5,822,741 executions, over 268,744,780 real messages |
-| Simulated faults | <!-- CAMPAIGN -->**6,556,422 seeded runs**, 80,472,063 crashes, 53,068,296 partitions, 1,229,926,614 acknowledged requests: **none lost, none executed twice**<!-- /CAMPAIGN --> |
+| Simulated faults | <!-- CAMPAIGN -->**30,555,158 seeded runs**, 375,566,413 crashes, 247,792,530 partitions, 5,725,147,813 acknowledged requests: **none lost, none executed twice**<!-- /CAMPAIGN --> |
 | Deliberate bugs caught by the simulator | **12 of 12** |
-| Leader killed with `kill -9` under load | <!-- KILLS -->100 kills, 582,875 acknowledged requests, none lost or repeated; new leader serving after **136.6 ms** (median)<!-- /KILLS --> |
+| Leader killed with `kill -9` under load | <!-- KILLS -->300 kills, 1,730,495 acknowledged requests, none lost or repeated; new leader serving after **134.1 ms** (median)<!-- /KILLS --> |
 
 **Matching only**: one process, one thread, no replication.
 

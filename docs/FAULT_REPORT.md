@@ -5,22 +5,22 @@ What was thrown at the system, what broke, and how we know the tests can notice.
 ## Final campaign
 
 <!-- CAMPAIGN_TABLE -->
-Commit `4f9433b`, source `results/history/campaign-2`.
+Commit `570c612`, source `results/campaign`.
 
 | | |
 |---|---|
-| Seeds | 6,556,422, in 3 shards starting at 20,000,000,000, 21,000,000,000, 22,000,000,000 |
-| Simulated time | 7,695 hours |
-| Node crashes | 80,472,063, of which 53,648,818 power losses and 9,414,875 in the middle of a disk operation |
-| Crashes aimed at a vote or a fresh leader | 22,028,000 |
-| Partitions | 22,089,438 two-way, 30,978,858 one-way |
-| Messages | 82,534,803,133 sent, 2,003,720,536 dropped, 2,002,416,031 duplicated, 1,597,000,137 blocked by partitions |
-| Unsynced data lost | 1,110,589,241 bytes, 6,829,530 torn log tails, 27,849,282 lost directory changes |
-| Terms with a leader | 30,056,715 |
-| Snapshots received by followers | 1,260,069 |
-| Requests acknowledged | 1,229,926,614, of which 775,192,895 while faults were active |
-| Duplicate requests that reached the state machine and were not executed again | 8,152,818 |
-| Runs in which nothing was acknowledged during faults | 2,158,290 (all of them recovered and finished afterwards) |
+| Seeds | 30,555,158, in 3 shards starting at 1, 1,000,000,001, 2,000,000,001 |
+| Simulated time | 35,812 hours |
+| Node crashes | 375,566,413, of which 250,372,692 power losses and 43,856,245 in the middle of a disk operation |
+| Crashes aimed at a vote or a fresh leader | 103,183,695 |
+| Partitions | 102,971,348 two-way, 144,821,182 one-way |
+| Messages | 383,376,590,049 sent, 9,326,047,148 dropped, 9,320,914,309 duplicated, 7,452,103,868 blocked by partitions |
+| Unsynced data lost | 5,113,358,932 bytes, 31,751,014 torn log tails, 130,971,460 lost directory changes |
+| Terms with a leader | 139,831,795 |
+| Snapshots received by followers | 8,189,467 |
+| Requests acknowledged | 5,725,147,813, of which 3,606,245,792 while faults were active |
+| Duplicate requests that reached the state machine and were not executed again | 37,165,247 |
+| Runs in which nothing was acknowledged during faults | 10,175,013 (all of them recovered and finished afterwards) |
 | **Acknowledged requests lost** | **0** |
 | **Requests executed twice** | **0** |
 | **Invariant violations** | **0** |
@@ -38,14 +38,14 @@ Reproduce any seed with `build/sim --seed N`; add `--trace 1` to see every messa
 ## Killing real processes
 
 <!-- KILL_TABLE -->
-Three server processes on one machine, about 5,000 requests per second from five clients. Commit `4f9433b`.
+Three server processes on one machine, about 5,000 requests per second from five clients. Commit `570c612`.
 
 | | |
 |---|---|
-| Leader kills (`kill -9`) | 100 |
-| Requests acknowledged | 582,875 |
+| Leader kills (`kill -9`) | 300 |
+| Requests acknowledged | 1,730,495 |
 | Lost / executed twice | 0 / 0 |
-| Recovery | median 136.6 ms, min 101.4 ms, max 262.7 ms |
+| Recovery | median 134.1 ms, min 102.0 ms, max 314.1 ms |
 <!-- /KILL_TABLE -->
 
 Four of the five clients keep a ledger: each request removes exactly one unit from one order, and each reply must show
@@ -63,18 +63,18 @@ Each of these is a separate build of the simulator with one deliberate bug. Elev
 <!-- BUG_TABLE -->
 | Bug | What it does | Caught | Seeds needed | Invariant that noticed |
 |---|---|---|---:|---|
-| `ACK_BEFORE_DURABLE` | votes and acknowledges before its own disk write finished | yes | 11 | leader completeness |
-| `ALWAYS_TRUNCATE` | a late append cuts off entries that already match | yes | 3 | progress |
-| `COMMIT_PAST_MATCH` | a follower commits entries the leader has not confirmed | yes | 28 | state machine safety |
-| `FIGURE8` | commits an old-term entry by counting replicas | yes | 240 | leader completeness |
-| `FORGET_VOTE` | forgets its vote after a restart | yes | 667 | election safety |
-| `IGNORE_CHECKSUM` | trusts torn log records | yes | 407 | log matching |
+| `ACK_BEFORE_DURABLE` | votes and acknowledges before its own disk write finished | yes | 2 | leader completeness |
+| `ALWAYS_TRUNCATE` | a late append cuts off entries that already match | yes | 3 | leader completeness |
+| `COMMIT_PAST_MATCH` | a follower commits entries the leader has not confirmed | yes | 45 | state machine safety |
+| `FIGURE8` | commits an old-term entry by counting replicas | yes | 932 | leader completeness |
+| `FORGET_VOTE` | forgets its vote after a restart | yes | 324 | election safety |
+| `IGNORE_CHECKSUM` | trusts torn log records | yes | 76 | log matching |
 | `NO_DEDUP` | executes retried requests again | yes | 1 | stable result |
 | `RETRANSMIT_STORM` | resends the whole window for every late rejection | yes | 56 | progress |
 | `SKIP_FSYNC` | reports writes as durable without syncing | yes | 2 | leader completeness |
-| `SNAPSHOT_DROPS_SUFFIX` | installing a snapshot discards acknowledged later entries | yes | 2,219 | progress |
+| `SNAPSHOT_DROPS_SUFFIX` | installing a snapshot discards acknowledged later entries | yes | 203 | progress |
 | `SNAPSHOT_WITHOUT_SESSIONS` | snapshots leave out client sessions | yes | 3 | identical state |
-| `VOTE_IGNORES_LOG` | votes for candidates with an outdated log | yes | 2 | leader completeness |
+| `VOTE_IGNORES_LOG` | votes for candidates with an outdated log | yes | 3 | leader completeness |
 
 Seeds are tried in order from 1, so "seeds needed" is also the seed that reproduces it.
 <!-- /BUG_TABLE -->
