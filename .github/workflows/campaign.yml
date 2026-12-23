@@ -1,0 +1,48 @@
+# Long fault campaigns. Each shard runs its own range of seeds.
+name: campaign
+on:
+  workflow_dispatch:
+    inputs:
+      ref: {description: "Commit, tag or branch to test", default: "main"}
+      minutes: {description: "Minutes per shard", default: "60"}
+      first_seed: {description: "First seed of shard 0; later shards start 1e9 apart", default: "1"}
+      name: {description: "Directory on results-inbox", default: "campaign"}
+      kill_rounds: {description: "Leader kills in the process-level test", default: "100"}
+permissions:
+  contents: write
+jobs:
+  simulate:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 3
+      matrix:
+        shard: [0, 1, 2]
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.ref }}", fetch-depth: 0}
+      - run: cmake -S . -B build && cmake --build build -j4 --target sim
+      - name: Simulate
+        run: |
+          mkdir out
+          first=$((${{ inputs.first_seed }} + ${{ matrix.shard }} * 1000000000))
+          status=0
+          build/sim --start $first --seeds 1000000000 --minutes ${{ inputs.minutes }} --threads 4 --json out/sim_shard${{ matrix.shard }}.json || status=1
+          tools/env_json.sh > out/env_shard${{ matrix.shard }}.json
+          tools/push_results.sh out ${{ inputs.name }}
+          exit $status
+  processes:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.ref }}", fetch-depth: 0}
+      - run: cmake -S . -B build && cmake --build build -j4
+      - name: Planted bugs, then repeated leader kills
+        run: |
+          mkdir out
+          tests/planted_bugs.sh build out/planted_bugs.json 5000000
+          build/kill_test build/rex_server --rounds ${{ inputs.kill_rounds }} --json out/kill_test.json | tee out/kill_test.txt
+          tools/env_json.sh > out/env_processes.json
+          tools/push_results.sh out ${{ inputs.name }}

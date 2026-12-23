@@ -25,6 +25,8 @@ endfunction()
 rex_test(engine_test)
 rex_test(engine_fuzz)
 rex_test(raft_test)
+rex_test(itch_test)
+add_executable(itch_replay tools/itch_replay.cpp)
 rex_test(state_test)
 if(NOT SANITIZE)  # sanitizers replace malloc themselves
   rex_test(alloc_test)
@@ -59,7 +61,8 @@ set(PLANTED_BUGS
   SNAPSHOT_DROPS_SUFFIX      # installing a snapshot discards acknowledged later entries
   SNAPSHOT_WITHOUT_SESSIONS  # snapshots omit client sessions
   NO_DEDUP                   # executes retried requests again
-  IGNORE_CHECKSUM)           # trusts torn log records
+  IGNORE_CHECKSUM            # trusts torn log records
+  RETRANSMIT_STORM)          # a real bug this simulator found, put back
 foreach(bug ${PLANTED_BUGS})
   add_executable(sim_bug_${bug} sim/main.cpp)
   target_compile_definitions(sim_bug_${bug} PRIVATE REX_BUG_${bug})
@@ -68,3 +71,9 @@ foreach(bug ${PLANTED_BUGS})
 endforeach()
 add_test(NAME planted_bugs COMMAND ${CMAKE_SOURCE_DIR}/tests/planted_bugs.sh ${CMAKE_BINARY_DIR}
          ${CMAKE_BINARY_DIR}/planted_bugs.json)
+
+# The regression test for the retransmission storm must fail when that bug is put back.
+add_executable(raft_test_storm tests/raft_test.cpp)
+target_compile_definitions(raft_test_storm PRIVATE REX_BUG_RETRANSMIT_STORM)
+add_test(NAME raft_test_storm COMMAND raft_test_storm)
+set_tests_properties(raft_test_storm PROPERTIES WILL_FAIL TRUE)
