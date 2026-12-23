@@ -6,6 +6,8 @@
 // At a capacity limit an order still trades against the book; only a remainder that cannot be stored is
 // canceled, with the reason OrderCapacity or LevelCapacity.
 #pragma once
+#include <span>
+
 #include "rex/book.hpp"
 
 namespace rex {
@@ -27,6 +29,21 @@ class MatchingEngine {
       case CmdType::Query: return on_query(c, sink);
     }
     reject(c, Reason::BadType, sink);
+  }
+
+  // Same result as calling apply() on each command in turn. Knowing what comes next allows its id lookups to be
+  // fetched from memory while earlier commands run.
+  template <class Sink>
+  void apply_batch(std::span<const Command> batch, Sink&& sink) {
+    constexpr std::size_t kAhead = 6;
+    for (std::size_t i = 0; i < batch.size(); ++i) {
+      if (i + kAhead < batch.size()) {
+        const Command& soon = batch[i + kAhead];
+        book_.prefetch(soon.order);
+        if (soon.type == CmdType::Replace) book_.prefetch(soon.other);
+      }
+      apply(batch[i], sink);
+    }
   }
 
   // Digest of all state that can influence future events.

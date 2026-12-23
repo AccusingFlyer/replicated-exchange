@@ -37,3 +37,8 @@ One or two lines each: what was chosen, and why the alternative lost.
 
 ## Simulator
 - **State-aware faults.** Purely random crashes almost never hit the windows behind Figure 8 or a forgotten vote (several minutes of runs found neither). Crashing nodes right after they vote or win finds both within a few thousand seeds.
+
+## Performance
+- **Expanding search from the best price, then bisection.** Profiling put 41% of instructions and 62% of simulated last-level read misses in the linear scan it replaced.
+- **2 MiB pages for order nodes, levels and the id index only.** The per-side price arrays stay on 4 KiB pages, because most of that space is never touched and huge pages would commit all of it.
+- **`apply_batch` prefetches id lookups six commands ahead.** It is a throughput figure and is reported separately from one-at-a-time matching.

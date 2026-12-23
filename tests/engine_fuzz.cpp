@@ -9,6 +9,20 @@
 
 using namespace rex;
 
+namespace {
+// apply_batch must be indistinguishable from apply.
+void batch_equals_single(const EngineConfig& ec, const WorkloadConfig& wc, std::uint64_t seed) {
+  Workload w(wc, seed);
+  std::vector<Command> cmds;
+  for (int i = 0; i < 2000; ++i) cmds.push_back(w.next());
+  MatchingEngine one(ec), many(ec);
+  std::vector<Event> a, b;
+  for (const Command& c : cmds) one.apply(c, [&](const Event& e) { a.push_back(e); });
+  many.apply_batch(cmds, [&](const Event& e) { b.push_back(e); });
+  CHECK(a == b && one.state_hash() == many.state_hash());
+}
+}  // namespace
+
 int main(int argc, char** argv) {
   const auto seed0 = arg_u64(argc, argv, "--seed", 1);
   const auto runs = arg_u64(argc, argv, "--runs", 40);
@@ -26,6 +40,7 @@ int main(int argc, char** argv) {
     wc.max_qty = static_cast<std::uint32_t>(shape.range(1, 200));
     wc.pct_cancel = static_cast<std::uint32_t>(shape.range(5, 50));
     wc.recent_ids = static_cast<std::uint32_t>(shape.range(10, 2000));
+    batch_equals_single(ec, wc, seed);
     MatchingEngine eng(ec);
     ReferenceEngine ref(ec);
     Workload w(wc, seed);

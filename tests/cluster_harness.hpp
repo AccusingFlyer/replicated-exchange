@@ -70,6 +70,20 @@ class LocalCluster {
     return status;
   }
 
+  // The node that leads the highest term right now, 0 if none does.
+  std::uint32_t leader() const {
+    std::uint32_t id = 0;
+    std::uint64_t term = 0;
+    for (std::uint32_t i = 1; i <= 3; ++i) {
+      NodeStats s;
+      if (query_stats(nodes_[i - 1], s) && s.role == 3 && s.term > term) {
+        id = i;
+        term = s.term;
+      }
+    }
+    return id;
+  }
+
   // Waits until all nodes report the same applied index and commit index, then returns their statistics.
   std::vector<NodeStats> converged(int timeout_ms = 20000) const {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);

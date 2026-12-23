@@ -131,6 +131,9 @@ class BookStore {
     }
   }
 
+  // Hint that find(id) or add(id) is coming soon.
+  void prefetch(OrderId id) const { __builtin_prefetch(index_.data() + home(id)); }
+
   const Order& order(std::uint32_t slot) const { return orders_[slot]; }
   const Level& level(std::uint32_t l) const { return levels_[l]; }
 
