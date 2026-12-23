@@ -386,6 +386,15 @@ if (p.flow == Flow::Snapshot || m.round != p.round || m.index <= p.match) return
 *Lessons.* Correct is not the same as live. TCP keeps messages in order, so a test on real sockets might never have
 shown it. `raft_test.cpp` now has a direct test, and that test is run against the old code to prove that it fails there.
 
+**A second one: the election that never ends.** The first long campaign stopped on 3 of about 1.3 million seeds. The
+cluster was healthy, with no faults left, and still had no leader after 30 seconds and 800 terms. One node's clock ran
+fast, so its election timeout was 15 to 30 ms. Collecting votes took about 40 ms, because every vote waits for a disk.
+So the candidate always gave up and started a new term just before it won. Its log was the longest, so nobody else could
+win either. The paper *assumes* that timeouts are much longer than round trips. Now the timeout doubles after repeated
+failures, and returns to normal once something commits. The first version of the fix returned to normal as soon as any
+leader appeared. A direct test showed that this was not enough, because such leaders lost power again before
+committing anything.
+
 **Two false alarms, for honesty.** The first "log matching violation" was a weak hash in the checker that gave two
 different positions the same key. Later, a "cluster does not recover" failure came from the *simulated client*, which
 ignored the leader's address if it arrived at the wrong moment. Both were wrong tests. The right response was to find the
