@@ -1,0 +1,14 @@
+[
+  {"bug": "ACK_BEFORE_DURABLE", "caught": true, "seeds_needed": 14, "invariant": "leader completeness"},
+  {"bug": "ALWAYS_TRUNCATE", "caught": true, "seeds_needed": 1, "invariant": "leader completeness"},
+  {"bug": "COMMIT_PAST_MATCH", "caught": true, "seeds_needed": 55, "invariant": "state machine safety"},
+  {"bug": "FIGURE8", "caught": true, "seeds_needed": 376, "invariant": "leader completeness"},
+  {"bug": "FORGET_VOTE", "caught": true, "seeds_needed": 247, "invariant": "election safety"},
+  {"bug": "IGNORE_CHECKSUM", "caught": true, "seeds_needed": 134, "invariant": "log matching"},
+  {"bug": "NO_DEDUP", "caught": true, "seeds_needed": 1, "invariant": "stable result"},
+  {"bug": "RETRANSMIT_STORM", "caught": true, "seeds_needed": 47, "invariant": "progress"},
+  {"bug": "SKIP_FSYNC", "caught": true, "seeds_needed": 1, "invariant": "leader completeness"},
+  {"bug": "SNAPSHOT_DROPS_SUFFIX", "caught": true, "seeds_needed": 2286, "invariant": "progress"},
+  {"bug": "SNAPSHOT_WITHOUT_SESSIONS", "caught": true, "seeds_needed": 1, "invariant": "identical state"},
+  {"bug": "VOTE_IGNORES_LOG", "caught": true, "seeds_needed": 1, "invariant": "leader completeness"}
+]

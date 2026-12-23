@@ -1,0 +1,11 @@
+{
+  "benchmark": "replicated round trip, 3 processes on one machine, loopback TCP",
+  "durable": true, "acknowledged_after": "fdatasync on a majority",
+  "offered_per_s": 10000, "runs": 5, "seconds_per_run": 10, "warmup_seconds": 2, "connections": 4, "spin_us": 0,
+  "requests_measured": 500000, "unanswered": 0, "leader_changes": 0, "latency_from": "scheduled send time",
+  "latency_us_p50": {"median": 372.7, "min": 368.6, "max": 2261.0},
+  "latency_us_p99": {"median": 182452.2, "min": 123732.0, "max": 251658.2},
+  "latency_us_p999": {"median": 213909.5, "min": 180355.1, "max": 293601.3},
+  "latency_us_max": {"median": 223491.4, "min": 190039.1, "max": 300914.4},
+  "acknowledged_per_s": {"median": 9999.8, "min": 9955.2, "max": 9999.8}
+}

@@ -1,0 +1,5 @@
+callgrind of engine_bench at commit d0454aa, development machine, g++ 13.3 -O2 -g -DNDEBUG
+arguments: --runs 1 --commands 1000000 --resting 200000; simulated last-level cache: 48 MiB, 12-way
+columns: instructions, simulated L1 read misses, simulated last-level read misses
+
+2,540,561,348 (100.0%) 35,155,742 (100.0%) 6,461,717 (100.0%)  PROGRAM TOTALS

@@ -382,7 +382,19 @@ bisect the last gap. Orders near the best price stay cheap, and one that is 1,00
 while it works on the first. This is `apply_batch`. It only helps when orders arrive in batches, so its number is
 reported separately.
 
-{{BEFORE_AFTER}}
+**Before and after**, on 40 million commands derived from the real Nasdaq day, on the same machine, alternating between
+the two versions (first pass; the second agrees):
+
+| | Before | After |
+|---|---:|---:|
+| commands per second, one at a time | 6.49 M | 7.60 M |
+| p99 | 752 ns | 621 ns |
+| p99.9 | 1,531 ns | 942 ns |
+| commands per second, in batches | not available | 11.10 M |
+
+The tail improved most, which fits: the slow cases were the deep orders. The search mattered less than its 41% in the
+synthetic profile suggested, because real orders land closer to the best price than my synthetic ones. That is why the
+benchmark also exists on recorded flow.
 
 **A second story, about tails.** The first cluster benchmark on GitHub's runners showed a p99 of about 300 ms with
 `fsync`, on a machine whose disk sometimes stalled. Two things were wrong. Followers answered heartbeats only after their

@@ -7,9 +7,45 @@ by a deterministic fault simulator and checked against a full day of real Nasdaq
 
 ## Key results
 
-{{RESULTS}}
+**Correctness**
+
+| | |
+|---|---|
+| Same resting order as Nasdaq | **98.39%** of 5,822,741 executions, over 268,744,780 real messages |
+| Simulated faults | {{CAMPAIGN}} |
+| Deliberate bugs caught by the simulator | **12 of 12** |
+| Leader killed with `kill -9` under load | {{KILLS}} |
+
+**Matching only**: one process, one thread, no replication.
+
+| Order flow | Commands per second | p50 | p99 | p99.9 | max |
+|---|---:|---:|---:|---:|---:|
+| derived from the Nasdaq day, 40 M commands | **7.60 M** (11.10 M in batches) | 171 ns | **621 ns** | 942 ns | 74 µs |
+| synthetic, 5 M commands | 5.82 M (7.02 M in batches) | 181 ns | 602 ns | 994 ns | 43 µs |
+
+**Full replicated round trip**: client to leader to followers and back, three processes on one machine.
+
+| 10,000 requests per second | p50 | p99 | p99.9 | max |
+|---|---:|---:|---:|---:|
+| durable: `fsync` on a majority | **573 µs** | **15.4 ms** | 19.7 ms | 22.7 ms |
+| without `fsync`, **not durable** | 373 µs | 549 µs | 1.1 ms | 3.2 ms |
+
+The durable cluster also kept up with 200,000 requests per second (p50 811 µs, p99 5.1 ms).
+
+The disk decides the durable tail. The same benchmark on three GitHub runners, all published:
+
+| Run | CPU | `fsync` alone: p50 / p99 / max | durable p50 | durable p99 | not durable p50 | not durable p99 |
+|---|---|---|---:|---:|---:|---:|
+| 1 | Intel Xeon 6975P-C | 36 µs / 57 µs / 1.4 ms | 182 µs | 295 µs | 126 µs | 215 µs |
+| 2 | AMD EPYC 9V74 | 67 µs / 410 µs / 170.8 ms | 373 µs | 182.5 ms | 217 µs | 315 µs |
+| 3 (headline) | AMD EPYC 7763 | 71 µs / 145 µs / 1.9 ms | 573 µs | 15.4 ms | 373 µs | 549 µs |
+
+Values are medians of five runs after a warm-up; the files also have the lowest and highest. Round trips count from the
+*scheduled* send time, so stalls are not hidden. Matching latencies include about 20 ns of timer overhead.
 
 ![Round-trip latency by request rate, with and without fsync](docs/latency.svg)
+
+*Run 3. Source: `results/bench-3/`, drawn by `tools/make_charts.py`.*
 
 Every number comes from a file in [`results/`](results/), produced by commit `570c612`, together with the machine, compiler
 and settings. All of them were measured on shared cloud machines with 4 virtual CPUs, which are noisy. Do not compare
