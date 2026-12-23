@@ -14,8 +14,10 @@ constexpr std::uint64_t mix64(std::uint64_t x) {
   return x ^ (x >> 31);
 }
 
+// Mixes `h` fully before folding in `v`. A single final mix is not enough: with small arguments such as
+// (index, term) pairs, different inputs then cancel out before the mix and collide.
 constexpr std::uint64_t hash_combine(std::uint64_t h, std::uint64_t v) {
-  return mix64(h ^ (v + 0x9e3779b97f4a7c15ULL + (h << 6) + (h >> 2)));
+  return mix64(mix64(h + 0x9e3779b97f4a7c15ULL) ^ v);
 }
 
 inline std::uint64_t hash_bytes(const void* data, std::size_t n, std::uint64_t h = 0x243f6a8885a308d3ULL) {

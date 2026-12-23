@@ -40,6 +40,7 @@ enum class Reason : std::uint8_t {
   BadType = 11,
   UnknownOrder = 12,
   WouldCross = 13,
+  NotOwner = 14,  // order id belongs to another client
 };
 
 struct Command {

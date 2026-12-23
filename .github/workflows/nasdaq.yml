@@ -1,0 +1,40 @@
+# Replays a public Nasdaq sample day. The data is streamed and never stored, cached or uploaded.
+name: nasdaq
+on:
+  workflow_dispatch:
+    inputs:
+      ref: {description: "Commit, tag or branch to test", default: "main"}
+      file: {description: "Sample file", default: "12302019.NASDAQ_ITCH50.gz"}
+      max_bytes: {description: "Compressed bytes to read; 0 for the whole day", default: "0"}
+      name: {description: "Directory on results-inbox", default: "nasdaq"}
+permissions:
+  contents: write
+concurrency:
+  group: nasdaq-download
+jobs:
+  replay:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.ref }}", fetch-depth: 0}
+      - run: cmake -S . -B build && cmake --build build -j4 --target itch_replay
+      - name: Replay
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir out
+          mkfifo book.pipe
+          build/itch_replay --mode book --json out/book.json < book.pipe > /dev/null 2> out/book.log &
+          book=$!
+          max="${{ inputs.max_bytes }}"
+          status=0
+          tools/fetch_itch.sh "${{ inputs.file }}" $([ "$max" = 0 ] || echo "$max") | tee book.pipe \
+            | build/itch_replay --mode validate --json out/validate.json 2> out/validate.log || status=1
+          wait $book || status=1
+          cat out/book.log out/validate.log
+          echo '{"file": "${{ inputs.file }}", "compressed_bytes": "'$max'"}' > out/input.json
+          tools/env_json.sh > out/env.json
+          tools/push_results.sh out ${{ inputs.name }}
+          # A truncated download makes gzip fail at the end; only a whole day must finish cleanly.
+          [ "$max" != 0 ] || exit $status
