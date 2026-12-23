@@ -367,7 +367,7 @@ one line:
 while (n > 0 && r[n - 1].key >= key) --n;   // walk from the best price to the right position
 ```
 
-It took 41% of all instructions and 62% of the simulated last-level cache read misses. That was surprising, because most
+It took 40% of all instructions and 62% of the simulated last-level cache read misses. That was surprising, because most
 orders are near the best price. On the real Nasdaq morning, about half of all new orders join the best price or improve on it,
 and 94% land within 16 price levels. But a few land hundreds or thousands of levels away, and each of those walked past
 every level in between.
@@ -392,7 +392,7 @@ the two versions (first pass; the second agrees):
 | p99.9 | 1,531 ns | 942 ns |
 | commands per second, in batches | not available | 11.10 M |
 
-The tail improved most, which fits: the slow cases were the deep orders. The search mattered less than its 41% in the
+The tail improved most, which fits: the slow cases were the deep orders. The search mattered less than its 40% in the
 synthetic profile suggested, because real orders land closer to the best price than my synthetic ones. That is why the
 benchmark also exists on recorded flow.
 
@@ -514,7 +514,7 @@ nanosecond. Big-O hides the constant, and memory access is the constant that mat
 turned out to be the problem.
 
 **4. What did profiling show?**
-A linear search from the best price took 41% of instructions and 62% of the simulated last-level cache read misses. Most
+A linear search from the best price took 40% of instructions and 62% of the simulated last-level cache read misses. Most
 orders are near the best price, but the few deep ones paid for every level in between. An expanding search followed by
 bisection fixed it.
 

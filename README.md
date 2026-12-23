@@ -12,9 +12,9 @@ by a deterministic fault simulator and checked against a full day of real Nasdaq
 | | |
 |---|---|
 | Same resting order as Nasdaq | **98.39%** of 5,822,741 executions, over 268,744,780 real messages |
-| Simulated faults | {{CAMPAIGN}} |
+| Simulated faults | <!-- CAMPAIGN -->**6,556,422 seeded runs**, 80,472,063 crashes, 53,068,296 partitions, 1,229,926,614 acknowledged requests: **none lost, none executed twice**<!-- /CAMPAIGN --> |
 | Deliberate bugs caught by the simulator | **12 of 12** |
-| Leader killed with `kill -9` under load | {{KILLS}} |
+| Leader killed with `kill -9` under load | <!-- KILLS -->100 kills, 582,875 acknowledged requests, none lost or repeated; new leader serving after **136.6 ms** (median)<!-- /KILLS --> |
 
 **Matching only**: one process, one thread, no replication.
 
@@ -47,8 +47,8 @@ Values are medians of five runs after a warm-up; the files also have the lowest 
 
 *Run 3. Source: `results/bench-3/`, drawn by `tools/make_charts.py`.*
 
-Every number comes from a file in [`results/`](results/), produced by commit `570c612`, together with the machine, compiler
-and settings. All of them were measured on shared cloud machines with 4 virtual CPUs, which are noisy. Do not compare
+Every number comes from a file in [`results/`](results/), which also names the machine, compiler and settings. The code
+measured is commit `570c612` unless the linked report names another. All of them were measured on shared cloud machines with 4 virtual CPUs, which are noisy. Do not compare
 them with numbers from other hardware.
 
 ## What is in here
