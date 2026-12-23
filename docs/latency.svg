@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 400" font-family="system-ui, sans-serif" role="img" aria-label="Replicated round-trip latency by request rate, with and without fsync">
+<rect width="860" height="400" fill="#ffffff"/>
+<text x="24" y="30" font-size="16" font-weight="600" fill="#191919">Replicated round trip, three processes on one machine</text>
+<text x="24" y="50" font-size="12" fill="#666666">Latency from the scheduled send time, log scale. Points: median of runs; bars: lowest and highest run.</text>
+<circle cx="29" cy="72" r="5" fill="#257de0"/><text x="40" y="76" font-size="12" fill="#191919">with fsync on a majority</text>
+<circle cx="239" cy="72" r="5" fill="#f47230"/><text x="250" y="76" font-size="12" fill="#191919">without fsync: NOT durable</text>
+<text x="74" y="100" font-size="13" font-weight="600" fill="#191919">p50</text>
+<line x1="74" x2="420" y1="344.0" y2="344.0" stroke="#e4e4e4"/><text x="66" y="348.0" font-size="11" text-anchor="end" fill="#666666">100 µs</text>
+<line x1="74" x2="420" y1="265.3" y2="265.3" stroke="#e4e4e4"/><text x="66" y="269.3" font-size="11" text-anchor="end" fill="#666666">1 ms</text>
+<line x1="74" x2="420" y1="186.7" y2="186.7" stroke="#e4e4e4"/><text x="66" y="190.7" font-size="11" text-anchor="end" fill="#666666">10 ms</text>
+<line x1="74" x2="420" y1="108.0" y2="108.0" stroke="#e4e4e4"/><text x="66" y="112.0" font-size="11" text-anchor="end" fill="#666666">100 ms</text>
+<text x="94.0" y="362" font-size="11" text-anchor="middle" fill="#666666">1k</text>
+<text x="145.0" y="362" font-size="11" text-anchor="middle" fill="#666666">5k</text>
+<text x="196.0" y="362" font-size="11" text-anchor="middle" fill="#666666">10k</text>
+<text x="247.0" y="362" font-size="11" text-anchor="middle" fill="#666666">20k</text>
+<text x="298.0" y="362" font-size="11" text-anchor="middle" fill="#666666">50k</text>
+<text x="349.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100k</text>
+<text x="400.0" y="362" font-size="11" text-anchor="middle" fill="#666666">200k</text>
+<text x="247.0" y="382" font-size="11" text-anchor="middle" fill="#666666">requests offered per second</text>
+<polyline points="94.0,296.9 145.0,292.6 196.0,284.3 247.0,282.0 298.0,278.5 349.0,276.5 400.0,272.5" fill="none" stroke="#257de0" stroke-width="2"/>
+<line x1="94.0" x2="94.0" y1="298.3" y2="296.9" stroke="#257de0" stroke-width="1"/><circle cx="94.0" cy="296.9" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 1000 per second: p50 397 µs</title></circle>
+<line x1="145.0" x2="145.0" y1="292.6" y2="292.3" stroke="#257de0" stroke-width="1"/><circle cx="145.0" cy="292.6" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 5000 per second: p50 451 µs</title></circle>
+<line x1="196.0" x2="196.0" y1="284.3" y2="283.4" stroke="#257de0" stroke-width="1"/><circle cx="196.0" cy="284.3" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 10000 per second: p50 573 µs</title></circle>
+<line x1="247.0" x2="247.0" y1="282.9" y2="282.0" stroke="#257de0" stroke-width="1"/><circle cx="247.0" cy="282.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 20000 per second: p50 614 µs</title></circle>
+<line x1="298.0" x2="298.0" y1="280.2" y2="278.1" stroke="#257de0" stroke-width="1"/><circle cx="298.0" cy="278.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 50000 per second: p50 680 µs</title></circle>
+<line x1="349.0" x2="349.0" y1="277.3" y2="276.1" stroke="#257de0" stroke-width="1"/><circle cx="349.0" cy="276.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 100000 per second: p50 721 µs</title></circle>
+<line x1="400.0" x2="400.0" y1="273.5" y2="270.5" stroke="#257de0" stroke-width="1"/><circle cx="400.0" cy="272.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 200000 per second: p50 811 µs</title></circle>
+<polyline points="94.0,309.0 145.0,304.8 196.0,299.1 247.0,295.8 298.0,292.3 349.0,289.9 400.0,285.8" fill="none" stroke="#f47230" stroke-width="2"/>
+<line x1="94.0" x2="94.0" y1="309.0" y2="307.1" stroke="#f47230" stroke-width="1"/><circle cx="94.0" cy="309.0" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 1000 per second: p50 278 µs</title></circle>
+<line x1="145.0" x2="145.0" y1="304.8" y2="303.9" stroke="#f47230" stroke-width="1"/><circle cx="145.0" cy="304.8" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 5000 per second: p50 315 µs</title></circle>
+<line x1="196.0" x2="196.0" y1="299.4" y2="298.7" stroke="#f47230" stroke-width="1"/><circle cx="196.0" cy="299.1" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 10000 per second: p50 373 µs</title></circle>
+<line x1="247.0" x2="247.0" y1="296.2" y2="294.8" stroke="#f47230" stroke-width="1"/><circle cx="247.0" cy="295.8" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 20000 per second: p50 410 µs</title></circle>
+<line x1="298.0" x2="298.0" y1="292.9" y2="288.8" stroke="#f47230" stroke-width="1"/><circle cx="298.0" cy="292.3" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 50000 per second: p50 455 µs</title></circle>
+<line x1="349.0" x2="349.0" y1="290.8" y2="289.0" stroke="#f47230" stroke-width="1"/><circle cx="349.0" cy="289.9" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 100000 per second: p50 487 µs</title></circle>
+<line x1="400.0" x2="400.0" y1="286.9" y2="285.3" stroke="#f47230" stroke-width="1"/><circle cx="400.0" cy="285.8" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 200000 per second: p50 549 µs</title></circle>
+<text x="484" y="100" font-size="13" font-weight="600" fill="#191919">p99</text>
+<line x1="484" x2="830" y1="344.0" y2="344.0" stroke="#e4e4e4"/><text x="476" y="348.0" font-size="11" text-anchor="end" fill="#666666">100 µs</text>
+<line x1="484" x2="830" y1="265.3" y2="265.3" stroke="#e4e4e4"/><text x="476" y="269.3" font-size="11" text-anchor="end" fill="#666666">1 ms</text>
+<line x1="484" x2="830" y1="186.7" y2="186.7" stroke="#e4e4e4"/><text x="476" y="190.7" font-size="11" text-anchor="end" fill="#666666">10 ms</text>
+<line x1="484" x2="830" y1="108.0" y2="108.0" stroke="#e4e4e4"/><text x="476" y="112.0" font-size="11" text-anchor="end" fill="#666666">100 ms</text>
+<text x="504.0" y="362" font-size="11" text-anchor="middle" fill="#666666">1k</text>
+<text x="555.0" y="362" font-size="11" text-anchor="middle" fill="#666666">5k</text>
+<text x="606.0" y="362" font-size="11" text-anchor="middle" fill="#666666">10k</text>
+<text x="657.0" y="362" font-size="11" text-anchor="middle" fill="#666666">20k</text>
+<text x="708.0" y="362" font-size="11" text-anchor="middle" fill="#666666">50k</text>
+<text x="759.0" y="362" font-size="11" text-anchor="middle" fill="#666666">100k</text>
+<text x="810.0" y="362" font-size="11" text-anchor="middle" fill="#666666">200k</text>
+<text x="657.0" y="382" font-size="11" text-anchor="middle" fill="#666666">requests offered per second</text>
+<polyline points="504.0,250.6 555.0,253.2 606.0,172.1 657.0,171.8 708.0,178.5 759.0,191.6 810.0,210.0" fill="none" stroke="#257de0" stroke-width="2"/>
+<line x1="504.0" x2="504.0" y1="252.8" y2="247.8" stroke="#257de0" stroke-width="1"/><circle cx="504.0" cy="250.6" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 1000 per second: p99 1540 µs</title></circle>
+<line x1="555.0" x2="555.0" y1="254.0" y2="248.8" stroke="#257de0" stroke-width="1"/><circle cx="555.0" cy="253.2" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 5000 per second: p99 1425 µs</title></circle>
+<line x1="606.0" x2="606.0" y1="176.4" y2="170.6" stroke="#257de0" stroke-width="1"/><circle cx="606.0" cy="172.1" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 10000 per second: p99 15335 µs</title></circle>
+<line x1="657.0" x2="657.0" y1="172.6" y2="169.3" stroke="#257de0" stroke-width="1"/><circle cx="657.0" cy="171.8" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 20000 per second: p99 15466 µs</title></circle>
+<line x1="708.0" x2="708.0" y1="182.6" y2="174.8" stroke="#257de0" stroke-width="1"/><circle cx="708.0" cy="178.5" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 50000 per second: p99 12714 µs</title></circle>
+<line x1="759.0" x2="759.0" y1="194.9" y2="181.8" stroke="#257de0" stroke-width="1"/><circle cx="759.0" cy="191.6" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 100000 per second: p99 8651 µs</title></circle>
+<line x1="810.0" x2="810.0" y1="219.1" y2="207.9" stroke="#257de0" stroke-width="1"/><circle cx="810.0" cy="210.0" r="4.5" fill="#257de0" stroke="#ffffff" stroke-width="2"><title>with fsync on a majority, 200000 per second: p99 5046 µs</title></circle>
+<polyline points="504.0,303.9 555.0,297.6 606.0,285.8 657.0,277.7 708.0,266.5 759.0,259.2 810.0,244.6" fill="none" stroke="#f47230" stroke-width="2"/>
+<line x1="504.0" x2="504.0" y1="304.3" y2="302.2" stroke="#f47230" stroke-width="1"/><circle cx="504.0" cy="303.9" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 1000 per second: p99 324 µs</title></circle>
+<line x1="555.0" x2="555.0" y1="297.6" y2="295.8" stroke="#f47230" stroke-width="1"/><circle cx="555.0" cy="297.6" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 5000 per second: p99 389 µs</title></circle>
+<line x1="606.0" x2="606.0" y1="285.8" y2="285.3" stroke="#f47230" stroke-width="1"/><circle cx="606.0" cy="285.8" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 10000 per second: p99 549 µs</title></circle>
+<line x1="657.0" x2="657.0" y1="278.1" y2="276.5" stroke="#f47230" stroke-width="1"/><circle cx="657.0" cy="277.7" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 20000 per second: p99 696 µs</title></circle>
+<line x1="708.0" x2="708.0" y1="268.0" y2="260.2" stroke="#f47230" stroke-width="1"/><circle cx="708.0" cy="266.5" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 50000 per second: p99 967 µs</title></circle>
+<line x1="759.0" x2="759.0" y1="263.7" y2="255.2" stroke="#f47230" stroke-width="1"/><circle cx="759.0" cy="259.2" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 100000 per second: p99 1196 µs</title></circle>
+<line x1="810.0" x2="810.0" y1="250.6" y2="243.1" stroke="#f47230" stroke-width="1"/><circle cx="810.0" cy="244.6" r="4.5" fill="#f47230" stroke="#ffffff" stroke-width="2"><title>without fsync: NOT durable, 200000 per second: p99 1835 µs</title></circle>
+</svg>

@@ -17,7 +17,7 @@ One or two lines each: what was chosen, and why the alternative lost.
 - **Pre-vote and check-quorum.** A node returning from a partition does not depose a working leader, and a leader without a majority stops accepting orders.
 - **Reads go through the log**, so they are linearizable with no extra argument. ReadIndex would be cheaper, but reads are not this system's bottleneck. Per-node statistics are labelled possibly stale.
 - **Heartbeats are answered at once even while the disk is busy**, with a reply that promises nothing about stored entries. Found by the first cluster benchmark on GitHub's runners: a disk stall longer than the election timeout made the leader step down, turning a slow disk into an outage.
-- **Snapshots are staggered across nodes, and old log entries are freed 64 at a time.** Together they caused pauses of about 40 ms on all three nodes at once.
+- **Snapshots are staggered across nodes, and old log entries are freed 64 at a time.** Together they caused pauses of about 40 ms on all three nodes at once (development machine, 50,000 requests per second).
 - **Snapshots are one message.** Chunking matters for gigabytes; this state is megabytes.
 - **Append messages carry a round number.** Found necessary by the simulator: without it, a reordering network set off a retransmission storm.
 - **Election timeouts double after repeated failures, until a commit is seen.** A long campaign found clusters whose disks were slower than their timeout: every candidate gave up just before its votes arrived. Raft assumes this away; one mis-set parameter should not stop an exchange for good.
@@ -43,6 +43,9 @@ One or two lines each: what was chosen, and why the alternative lost.
 - **State-aware faults.** Purely random crashes almost never hit the windows behind Figure 8 or a forgotten vote (several minutes of runs found neither). Crashing nodes right after they vote or win finds both within a few thousand seeds.
 
 ## Performance
-- **Expanding search from the best price, then bisection.** Profiling put 41% of instructions and 62% of simulated last-level read misses in the linear scan it replaced.
+- **Expanding search from the best price, then bisection.** Profiling put 40% of instructions and 62% of simulated last-level read misses in the linear scan it replaced.
 - **2 MiB pages for order nodes, levels and the id index only.** The per-side price arrays stay on 4 KiB pages, because most of that space is never touched and huge pages would commit all of it.
 - **`apply_batch` prefetches id lookups six commands ahead.** It is a throughput figure and is reported separately from one-at-a-time matching.
+
+## Publishing
+- **The benchmark workflow runs on three separate runners, and all three are published.** GitHub assigns machines whose CPUs and disks differ several-fold. The headline is the run with the middle durable p99 at 10,000 requests per second, a rule chosen after seeing the first run (which was a fast machine) and before the other two.

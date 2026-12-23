@@ -358,14 +358,57 @@ The client is told "done" only after step 5. From there on, the order survives a
 
 ## 10. The bottleneck story
 
-{{BOTTLENECK}}
+Files: `results/nasdaq-bench/`, `results/bench-*/matching_only.json`.
+
+**Measure first.** `callgrind` counts instructions and simulates caches. On the first version of the engine it pointed at
+one line:
+
+```cpp
+while (n > 0 && r[n - 1].key >= key) --n;   // walk from the best price to the right position
+```
+
+It took 40% of all instructions and 62% of the simulated last-level cache read misses. That was surprising, because most
+orders are near the best price. On the real Nasdaq morning, about half of all new orders join the best price or improve on it,
+and 94% land within 16 price levels. But a few land hundreds or thousands of levels away, and each of those walked past
+every level in between.
+
+**Fix 1: look further with every step.** Look 1 level away, then 2, then 4, then 8, until the target is passed. Then
+bisect the last gap. Orders near the best price stay cheap, and one that is 1,000 levels deep takes about 20 looks.
+
+**Fix 2: bigger pages.** The next cost was not the cache but the TLB, the CPU's small table of address translations. With
+2 MiB pages, a few entries cover all the order storage.
+
+**Fix 3: look ahead.** When the next commands are already known, the CPU can start loading the memory for the sixth one
+while it works on the first. This is `apply_batch`. It only helps when orders arrive in batches, so its number is
+reported separately.
+
+**Before and after**, on 40 million commands derived from the real Nasdaq day, on the same machine, alternating between
+the two versions (first pass; the second agrees):
+
+| | Before | After |
+|---|---:|---:|
+| commands per second, one at a time | 6.49 M | 7.60 M |
+| p99 | 752 ns | 621 ns |
+| p99.9 | 1,531 ns | 942 ns |
+| commands per second, in batches | not available | 11.10 M |
+
+The tail improved most, which fits: the slow cases were the deep orders. The search mattered less than its 40% in the
+synthetic profile suggested, because real orders land closer to the best price than my synthetic ones. That is why the
+benchmark also exists on recorded flow.
+
+**A second story, about tails.** The first cluster benchmark on GitHub's runners showed a p99 of about 300 ms with
+`fsync`, on a machine whose disk sometimes stalled. Two things were wrong. Followers answered heartbeats only after their
+disk caught up, so a slow disk looked like a dead cluster, and the leader stepped down. Also, all three nodes took their
+snapshots at the same moment, and freeing 90,000 old log entries took tens of milliseconds. Now heartbeats are answered
+at once with a reply that promises nothing about stored entries, the nodes take turns with snapshots, and old entries are
+freed a few at a time. The average had looked fine all along. Only the percentiles showed it.
 
 ---
 
 ## 11. The best bug the simulator found
 
 **The retransmission storm.** It was found at seed 5 of the simulator as it was then. In the current one the same bug,
-put back on purpose, shows at seed {{STORM_SEED}}.
+put back on purpose, shows at seed 56.
 
 *Symptom.* No safety check failed. The simulation just never finished: tens of thousands of messages at one virtual
 millisecond, almost all from the leader to one follower.
@@ -386,6 +429,15 @@ if (p.flow == Flow::Snapshot || m.round != p.round || m.index <= p.match) return
 *Lessons.* Correct is not the same as live. TCP keeps messages in order, so a test on real sockets might never have
 shown it. `raft_test.cpp` now has a direct test, and that test is run against the old code to prove that it fails there.
 
+**A second one: the election that never ends.** The first long campaign stopped on 3 of about 1.3 million seeds. The
+cluster was healthy, with no faults left, and still had no leader after 30 seconds and 800 terms. One node's clock ran
+fast, so its election timeout was 15 to 30 ms. Collecting votes took about 40 ms, because every vote waits for a disk.
+So the candidate always gave up and started a new term just before it won. Its log was the longest, so nobody else could
+win either. The paper *assumes* that timeouts are much longer than round trips. Now the timeout doubles after repeated
+failures, and returns to normal once something commits. The first version of the fix returned to normal as soon as any
+leader appeared. A direct test showed that this was not enough, because such leaders lost power again before
+committing anything.
+
 **Two false alarms, for honesty.** The first "log matching violation" was a weak hash in the checker that gave two
 different positions the same key. Later, a "cluster does not recover" failure came from the *simulated client*, which
 ignored the leader's address if it arrived at the wrong moment. Both were wrong tests. The right response was to find the
@@ -395,7 +447,28 @@ cause and fix the test, not to relax the check.
 
 ## 12. Validation against Nasdaq
 
-{{NASDAQ}}
+Files: `include/rex/itch_replay.hpp`, `docs/VALIDATION.md`, `results/nasdaq/`.
+
+Nasdaq publishes sample days of its data feed. The feed does not contain the orders that people sent. It contains what
+happened: order added, order executed, order cancelled. So we rebuild the book from it. Each time the feed says "order X
+was executed", we ask our engine: *given this book, which order would you have picked?*
+
+The definition of a match and the list of what counts were committed before the first run. This matters, because it is
+easy to drop awkward cases afterwards until the number looks good.
+
+**Result: the engine picked the same order in 5,729,527 of 5,822,741 executions, 98.39%**, over 268,744,780 messages with
+no inconsistency between the feed and the book. The mismatches fall into three groups:
+
+- **Executions at another price than displayed** (`C` messages, 91,408 of them): 14.09% match. When an order was passed
+  over here, the trade was nearly always at a *better* price for the incoming order than the book showed (82,345 of the
+  82,376 passed-over cases among all `C` messages). That fits orders that are displayed at one price but willing to trade
+  at a better one, which really do go first. The feed does not say so outright, so this is an inference.
+- **Auctions** (8,509): 51.47% match. An auction trades everything at one price in a single step. It is a different
+  algorithm.
+- **Ordinary executions at the displayed price** (5,722,824): 99.81% match. The remaining 10,565 have an older order at
+  the same price that was passed over. They are concentrated in the first half hour (85% before 10:00) and in busy
+  stocks. The feed does not say why. Exchange features such as self-trade prevention could cause this, but nothing in
+  the data confirms it.
 
 ---
 
@@ -441,7 +514,7 @@ nanosecond. Big-O hides the constant, and memory access is the constant that mat
 turned out to be the problem.
 
 **4. What did profiling show?**
-A linear search from the best price took 41% of instructions and 62% of the simulated last-level cache read misses. Most
+A linear search from the best price took 40% of instructions and 62% of the simulated last-level cache read misses. Most
 orders are near the best price, but the few deep ones paid for every level in between. An expanding search followed by
 bisection fixed it.
 
@@ -626,26 +699,27 @@ reports a mismatch with the reference engine at command 197 of seed 1.
 **2. A majority of one.** In `raft.hpp`, change `quorum()` to `return cfg_.nodes / 2;`. Run `build/sim --seeds 5000`.
 <details><summary>Result</summary>
 "Majorities" no longer overlap. The simulator stops at seed 2 with a leader completeness violation: a new leader lacks a
-committed entry. The first test in <code>raft_test</code> still passes, because without faults nothing goes wrong.
+committed entry. In <code>raft_test</code> the first test still passes, because without faults nothing goes wrong. The
+second, <code>minority_cannot_commit</code>, fails.
 </details>
 
 **3. Forget results too early.** In `sim/world.hpp`, change `session_window = 16` to `4`. Clients still have up to 16
 requests outstanding.
 <details><summary>Result</summary>
-Seed 3 fails with "an unanswered request was refused for good". The order ran, its reply was lost, and by the time of the
+Seed 2 fails with "an unanswered request was refused for good". The order ran, its reply was lost, and by the time of the
 retry the server had forgotten the result. The window must be at least as large as what clients may have in flight.
 </details>
 
 **4. Bring back Figure 8.** Delete the line `if (term_at(n) != hs_.term) return;` in `advance_commit()`.
 <details><summary>Result</summary>
-<code>raft_test</code> fails in <code>figure_8</code>. The simulator needs until seed 240: the bug is real, but the
+<code>raft_test</code> fails in <code>figure_8</code>. The simulator needs until seed 932: the bug is real, but the
 situation is rare even with targeted faults.
 </details>
 
 **5. Faster failure detection.** In `src/server_main.cpp`, change the default `--tick-ms` from 10 to 5, then to 30, and run
 `build/kill_test build/rex_server --rounds 8` each time.
 <details><summary>Result</summary>
-Recovery is mostly waiting for the election timeout, which is 10 to 20 ticks. On the development machine the median was 61
-ms with 5 ms ticks, 123 ms with 10 and 356 ms with 30. Why not use 1 ms? Then an ordinary scheduling delay looks like a
+Recovery is mostly waiting for the election timeout, which is 10 to 20 ticks. On the development machine the median was 67
+ms with 5 ms ticks, 136 ms with 10 and 363 ms with 30. Why not use 1 ms? Then an ordinary scheduling delay looks like a
 dead leader, and elections start for no reason.
 </details>

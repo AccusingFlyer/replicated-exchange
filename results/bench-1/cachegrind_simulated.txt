@@ -1,0 +1,27 @@
+==4608== Cachegrind, a high-precision tracing profiler
+==4608== Copyright (C) 2002-2017, and GNU GPL'd, by Nicholas Nethercote et al.
+==4608== Using Valgrind-3.22.0 and LibVEX; rerun with -h for copyright info
+==4608== Command: build/engine_bench --runs 1 --commands 1000000 --resting 200000
+==4608== 
+--4608-- warning: L3 cache found, using its data for the LL simulation.
+--4608-- warning: specified LL cache: line_size 64  assoc 16  total_size 503,316,480
+--4608-- warning: simulated LL cache: line_size 64  assoc 30  total_size 503,316,480
+==4608== brk segment overflow in thread #1: can't grow to 0x4a70000
+==4608== (see section Limitations in user manual)
+==4608== NOTE: further instances of this message will not be shown
+==4608== 
+==4608== I refs:        2,142,776,062
+==4608== I1  misses:            2,770
+==4608== LLi misses:            2,714
+==4608== I1  miss rate:          0.00%
+==4608== LLi miss rate:          0.00%
+==4608== 
+==4608== D refs:          901,217,118  (470,491,028 rd   + 430,726,090 wr)
+==4608== D1  misses:       57,507,890  ( 50,567,133 rd   +   6,940,757 wr)
+==4608== LLd misses:        1,925,620  (     37,701 rd   +   1,887,919 wr)
+==4608== D1  miss rate:           6.4% (       10.7%     +         1.6%  )
+==4608== LLd miss rate:           0.2% (        0.0%     +         0.4%  )
+==4608== 
+==4608== LL refs:          57,510,660  ( 50,569,903 rd   +   6,940,757 wr)
+==4608== LL misses:         1,928,334  (     40,415 rd   +   1,887,919 wr)
+==4608== LL miss rate:            0.1% (        0.0%     +         0.4%  )
