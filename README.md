@@ -11,7 +11,7 @@ by a deterministic fault simulator and checked against a full day of real Nasdaq
 
 ![Round-trip latency by request rate, with and without fsync](docs/latency.svg)
 
-Every number comes from a file in [`results/`](results/), produced by commit `78f1c65`, together with the machine, compiler
+Every number comes from a file in [`results/`](results/), produced by commit `570c612`, together with the machine, compiler
 and settings. All of them were measured on shared cloud machines with 4 virtual CPUs, which are noisy. Do not compare
 them with numbers from other hardware.
 

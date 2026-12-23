@@ -9,11 +9,11 @@
 | 4 | TCP cluster, `kill -9` test | done |
 | 5 | Nasdaq parser and validation | full-day run done, 98.40% (5,729,527 of 5,822,741); final run at the tag pending |
 | 6 | Profile and optimize | done |
-| 7 | Final campaigns and benchmarks | measured commit `78f1c65`; workflows below |
+| 7 | Final campaigns and benchmarks | measured commit `570c612`; workflows below |
 | 8 | README, study guide, resume bullets | drafted; `{{...}}` markers wait for final numbers |
 
-**Actions runs**, all with input `ref=78f1c65db244b1d1f265744a6d11157ee5916731`, results in `final-*` on the `results-inbox` branch. If one is missing there
-and not running, dispatch it: `bench` (started 01:26 UTC), `campaign` (300 min, starts when `campaign-2` passes; expected
+**Actions runs**, all with input `ref=570c6121d71d7a4e7873d0060ff6f89f96bc5a41`, results in `final-*` on the `results-inbox` branch. If one is missing there
+and not running, dispatch it: `bench` (started 02:10 UTC), `campaign` (300 min, starts once `final-bench` looks right; expected
 to end about 07:00 UTC), `nasdaq`, then `nasdaq-bench` (before=d0454aa).
 
 **Next step:** when `final-bench`, `final-nasdaq` and `final-nasdaq-bench` have arrived, copy them into `results/`, run
