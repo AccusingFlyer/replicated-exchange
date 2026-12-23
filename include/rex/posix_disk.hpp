@@ -56,20 +56,24 @@ class PosixDisk final : public Disk {
   }
   void create(std::uint64_t f) override {
     if (fd_ >= 0) ::close(fd_);
-    fd_ = ::openat(dir_fd_, name(f).c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_APPEND | O_CLOEXEC, 0644);
+    fd_ = ::openat(dir_fd_, name(f).c_str(), O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0644);
     if (fd_ < 0) throw_errno("create log");
+    end_ = allocated_ = 0;
     open_ = f;
   }
   void append(std::uint64_t f, ByteView d) override {
     if (f != open_) throw std::logic_error("append to a file that is not open");
-    while (!d.empty()) {
-      const ssize_t n = ::write(fd_, d.data(), d.size());
-      if (n < 0) {
-        if (errno == EINTR) continue;
-        throw_errno("write log");
-      }
-      d = d.subspan(static_cast<std::size_t>(n));
+    // Extend the file in big steps of zeros. Syncing a file that has just grown also commits its new size and blocks
+    // to the filesystem journal; syncing bytes written over existing ones does not. Recovery stops at the zeros,
+    // because an all-zero record fails its checksum.
+    if (end_ + d.size() > allocated_) {
+      static const Bytes zeros(kExtend, 0);
+      const std::uint64_t from = std::max(allocated_, end_ + d.size());
+      put(zeros, from);
+      allocated_ = from + kExtend;
     }
+    put(d, end_);
+    end_ += d.size();
   }
   void sync(std::uint64_t f) override {
     if (f != open_) throw std::logic_error("sync of a file that is not open");
@@ -83,6 +87,19 @@ class PosixDisk final : public Disk {
   }
 
  private:
+  static constexpr std::size_t kExtend = 1024u << 10;
+
+  void put(ByteView d, std::uint64_t at) {
+    while (!d.empty()) {
+      const ssize_t n = ::pwrite(fd_, d.data(), d.size(), static_cast<off_t>(at));
+      if (n < 0) {
+        if (errno == EINTR) continue;
+        throw_errno("write log");
+      }
+      d = d.subspan(static_cast<std::size_t>(n));
+      at += static_cast<std::uint64_t>(n);
+    }
+  }
   static std::string name(std::uint64_t f) {
     char b[40];
     std::snprintf(b, sizeof b, "%020" PRIu64 ".log", f);
@@ -92,6 +109,7 @@ class PosixDisk final : public Disk {
   bool durable_;
   int dir_fd_ = -1, fd_ = -1;
   std::uint64_t open_ = 0;
+  std::uint64_t end_ = 0, allocated_ = 0;  // bytes in use, and bytes the file has
 };
 
 }  // namespace rex

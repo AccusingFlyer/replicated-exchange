@@ -211,17 +211,12 @@ class Raft {
     if (index <= snapshot_.index || index > applied_) return;
     snapshot_ = Snapshot{index, term_at(index), std::move(data)};
     rewrite_ = true;
-    const Index new_base = index > retain ? index - retain : 0;
-    if (new_base > base_index_) {
-      const Term t = term_at(new_base);
-      log_.erase(log_.begin(), log_.begin() + static_cast<std::ptrdiff_t>(new_base - base_index_));
-      base_index_ = new_base;
-      base_term_ = t;
-    }
+    trim_to_ = std::max(trim_to_, index > retain ? index - retain : 0);
   }
 
   // Collect everything to be done since the last call.
   Output take_output() {
+    trim();
     if (role_ == Role::Leader)
       for (NodeId p = 1; p <= cfg_.nodes; ++p)
         if (p != cfg_.id) replicate(p);
@@ -273,6 +268,7 @@ class Raft {
     std::uint32_t snapshot_ticks = 0;
   };
   static constexpr std::uint64_t kUnassigned = ~0ull;
+  static constexpr std::uint64_t kNoRound = ~0ull;  // matches no round, so it cannot change the flow of appends
   struct Deferred {
     Message m;
     std::uint64_t seq;
@@ -327,6 +323,14 @@ class Raft {
   void append(Entry e) {
     unstable_from_ = std::min(unstable_from_, e.index);
     log_.push_back(std::move(e));
+  }
+  // Free compacted entries a few at a time. Freeing a hundred thousand at once stalls the node for milliseconds.
+  void trim() {
+    for (int n = 0; n < 64 && base_index_ < trim_to_; ++n) {
+      base_term_ = log_.front().term;
+      ++base_index_;
+      log_.pop_front();
+    }
   }
   void truncate_from(Index i) {
     if (i <= commit_) throw std::logic_error("raft: truncating a committed entry");
@@ -458,6 +462,13 @@ class Raft {
 
   void on_append(Message& m) {
     heard_from_leader(m);
+    if (m.entries.empty() && (persisted_seq_ < issued_seq_ || unstable_from_ <= last_index() || hard_state_dirty_)) {
+      // The real answer has to wait for our disk. Tell the leader at once that we are alive, or a disk stall longer
+      // than the election timeout would make it step down. This answer promises nothing about stored entries.
+      Message alive = reply(m, MsgType::AppendResp, false);
+      alive.round = kNoRound;
+      send(std::move(alive));
+    }
     std::size_t skip = 0;
     if (m.index < commit_) {
       // Everything up to our commit index already matches the leader. Skip that part.
@@ -664,6 +675,7 @@ class Raft {
   std::deque<Entry> log_;
   Index base_index_ = 0;
   Term base_term_ = 0;
+  Index trim_to_ = 0;  // entries up to here are covered by the snapshot and no longer wanted
   Snapshot snapshot_;
   Index commit_ = 0, applied_ = 0;
   std::optional<Snapshot> installed_;

@@ -14,7 +14,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ inputs.ref }}", fetch-depth: 0}
-      - run: sudo apt-get install -y valgrind > /dev/null
+      - run: |
+          (sudo apt-get update && sudo apt-get install -y valgrind) > /dev/null || echo "no valgrind; skipping simulated cache figures"
       - run: cmake -S . -B build && cmake --build build -j4 --target engine_bench fsync_bench cluster_bench rex_server
       - run: |
           bench/run_all.sh build out ${{ inputs.runs }}

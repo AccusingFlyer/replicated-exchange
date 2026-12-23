@@ -375,6 +375,30 @@ void slow_votes_still_elect_a_stable_leader() {
   }
 }
 
+// A disk that stalls for a long time delays commits, but must not cost the leader its leadership.
+void disk_stall_does_not_depose_the_leader() {
+  Cluster c;
+  c.elect(1);
+  c.settle();
+  const Term t = c.n[1].r->term();
+  c.slow_disk = true;  // from here on nothing becomes durable
+  c.n[1].r->propose(bytes(1));
+  for (int i = 0; i < 200; ++i) {
+    for (NodeId k = 1; k <= 3; ++k) {
+      c.n[k].r->tick();
+      c.pump(k);
+    }
+    c.settle();
+  }
+  CHECK(c.n[1].r->is_leader());
+  CHECK_EQ(c.n[1].r->term(), t);
+  CHECK_EQ(c.n[1].r->commit_index(), 1u);  // and nothing was committed on the strength of those answers
+  c.slow_disk = false;
+  for (NodeId k = 1; k <= 3; ++k) c.flush(k);
+  c.settle();
+  CHECK_EQ(c.n[1].r->commit_index(), 2u);
+}
+
 }  // namespace
 
 int main() {
@@ -386,5 +410,6 @@ int main() {
   RUN(slow_follower_gets_snapshot);
   RUN(reordering_does_not_cause_a_storm);
   RUN(slow_votes_still_elect_a_stable_leader);
+  RUN(disk_stall_does_not_depose_the_leader);
   RUN(late_snapshot_keeps_acknowledged_suffix);
 }
