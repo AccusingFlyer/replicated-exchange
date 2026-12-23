@@ -41,6 +41,8 @@ class Replica {
       : cfg_(cfg), observer_(observer), exchange_(std::make_unique<Exchange>(cfg.exchange)) {
     if (state.snapshot.index) restore(state.snapshot);
     raft_ = std::make_unique<raft::Raft>(cfg.raft, std::move(state));
+    // Spread the nodes out, so that they do not all pause for a snapshot at the same moment.
+    next_snapshot_ = raft_->applied_index() + std::max<std::uint64_t>(1, cfg.snapshot_every * cfg.raft.id / cfg.raft.nodes);
   }
 
   void tick() { raft_->tick(); }
@@ -74,10 +76,14 @@ class Replica {
 
   ReplicaOutput poll() {
     flush();
-    if (auto snap = raft_->take_installed_snapshot()) restore(*snap);
+    if (auto snap = raft_->take_installed_snapshot()) {
+      restore(*snap);
+      next_snapshot_ = snap->index + cfg_.snapshot_every;
+    }
     while (const raft::Entry* e = raft_->next_committed()) apply(*e);
-    if (raft_->applied_index() - raft_->snapshot_index() >= cfg_.snapshot_every) {
+    if (raft_->applied_index() >= next_snapshot_) {
       const raft::Index at = raft_->applied_index();
+      next_snapshot_ = at + cfg_.snapshot_every;
       if (observer_) observer_->on_snapshot(raft_->id(), at, *exchange_);
       raft_->compact(at, std::make_shared<const Bytes>(exchange_->snapshot()), cfg_.snapshot_retain);
     }
@@ -133,6 +139,7 @@ class Replica {
   ReplicaObserver* observer_;
   std::unique_ptr<Exchange> exchange_;
   std::unique_ptr<raft::Raft> raft_;
+  raft::Index next_snapshot_ = 0;
   std::vector<Request> batch_;
   raft::Term proposed_term_ = 0;
   std::map<std::uint64_t, std::uint64_t> proposed_;  // client -> highest sequence number proposed in this term

@@ -16,6 +16,8 @@ One or two lines each: what was chosen, and why the alternative lost.
 - **Leader sends entries before its own fsync finishes** and counts its own copy only once durable. This is safe (Raft thesis 10.2.1) and overlaps the disk writes of leader and followers.
 - **Pre-vote and check-quorum.** A node returning from a partition does not depose a working leader, and a leader without a majority stops accepting orders.
 - **Reads go through the log**, so they are linearizable with no extra argument. ReadIndex would be cheaper, but reads are not this system's bottleneck. Per-node statistics are labelled possibly stale.
+- **Heartbeats are answered at once even while the disk is busy**, with a reply that promises nothing about stored entries. Found by the first cluster benchmark on GitHub's runners: a disk stall longer than the election timeout made the leader step down, turning a slow disk into an outage.
+- **Snapshots are staggered across nodes, and old log entries are freed 64 at a time.** Together they caused pauses of about 40 ms on all three nodes at once.
 - **Snapshots are one message.** Chunking matters for gigabytes; this state is megabytes.
 - **Append messages carry a round number.** Found necessary by the simulator: without it, a reordering network set off a retransmission storm.
 - **Election timeouts double after repeated failures, until a commit is seen.** A long campaign found clusters whose disks were slower than their timeout: every candidate gave up just before its votes arrived. Raft assumes this away; one mis-set parameter should not stop an exchange for good.
@@ -24,6 +26,7 @@ One or two lines each: what was chosen, and why the alternative lost.
 ## Storage
 - **One append-only file per generation; a snapshot starts a new file.** Old files go only after the new one and its directory entry are synced. No rename step, no separate snapshot and log to keep consistent.
 - **Recovery rewrites state into a fresh file** instead of truncating a torn tail, so the crash-during-recovery case is the same code as the snapshot case.
+- **Log files are extended with zeros in 1 MiB steps.** Syncing a file that has just grown also commits its new size to the filesystem journal. Writing over existing bytes avoids that and halved the median sync time on the development machine.
 - **A failed fsync ends the process.** The kernel may have dropped the dirty pages, so retrying can report success for lost data.
 
 ## Exactly-once execution
