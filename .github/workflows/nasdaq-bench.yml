@@ -1,0 +1,37 @@
+# Matching-only benchmark on order flow derived from a Nasdaq sample day, at two commits, on one machine.
+# The derived commands live only on the runner.
+name: nasdaq-bench
+on:
+  workflow_dispatch:
+    inputs:
+      before: {description: "Baseline commit"}
+      after: {description: "Commit to compare", default: "main"}
+      commands: {description: "Commands to derive", default: "80000000"}
+      warmup: {description: "Commands replayed before timing starts", default: "40000000"}
+      runs: {description: "Runs per pass", default: "5"}
+      name: {description: "Directory on results-inbox", default: "nasdaq-bench"}
+permissions:
+  contents: write
+concurrency:
+  group: nasdaq-download
+jobs:
+  bench:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ inputs.after }}", fetch-depth: 0}
+      - run: cmake -S . -B build && cmake --build build -j4 --target itch_commands
+      - name: Derive commands, then benchmark
+        shell: bash
+        run: |
+          mkdir out
+          (tools/fetch_itch.sh 12302019.NASDAQ_ITCH50.gz 2000000000 || true) 2>/dev/null \
+            | build/itch_commands "$RUNNER_TEMP/commands.bin" ${{ inputs.commands }} > out/flow.json
+          cat out/flow.json
+          bench/compare.sh ${{ inputs.before }} ${{ inputs.after }} out --commands-file "$RUNNER_TEMP/commands.bin" --warmup ${{ inputs.warmup }} --runs ${{ inputs.runs }}
+          rm "$RUNNER_TEMP/commands.bin"
+          bench/compare.sh ${{ inputs.before }} ${{ inputs.after }} out/synthetic --runs ${{ inputs.runs }}
+          tail -n 20 out/*.json out/synthetic/*.json
+          tools/env_json.sh > out/env.json
+          tools/push_results.sh out ${{ inputs.name }}
