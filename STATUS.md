@@ -8,13 +8,17 @@
 | 3 | Exchange on Raft, sessions, snapshots | done |
 | 4 | TCP cluster, `kill -9` test | done |
 | 5 | Nasdaq parser and validation | full-day run done, 98.40% (5,729,527 of 5,822,741); final run at the tag pending |
-| 6 | Profile and optimize | done; before/after on recorded flow running (`nasdaq-bench-1` on `results-inbox`) |
-| 7 | Final campaigns and benchmarks | `campaign-2` running (60 min, started 00:51 UTC) to confirm the election fix |
+| 6 | Profile and optimize | done |
+| 7 | Final campaigns and benchmarks | tag `v1.0` made; workflows below |
 | 8 | README, study guide, resume bullets | drafted; `{{...}}` markers wait for final numbers |
 
-**Next step:** if `campaign-2` passes, tag `v1.0` on `main` and dispatch `campaign` (300 min), `bench`, `nasdaq`,
-`nasdaq-bench` with `ref=v1.0` and names `final-*`. Copy the output from `results-inbox` into `results/`, write
-`docs/FAULT_REPORT.md`, run `tools/make_charts.py`, and replace every `{{...}}` in README and the study guide.
+**Actions runs**, all with input `ref=v1.0`, results in `final-*` on the `results-inbox` branch. If one is missing there
+and not running, dispatch it: `bench` (started 01:26 UTC), `campaign` (300 min, starts when `campaign-2` passes; expected
+to end about 07:00 UTC), `nasdaq`, then `nasdaq-bench` (before=d0454aa).
+
+**Next step:** when `final-bench`, `final-nasdaq` and `final-nasdaq-bench` have arrived, copy them into `results/`, run
+`tools/make_charts.py`, and replace every `{{...}}` in README and the study guide. Write `docs/FAULT_REPORT.md` when
+`final-campaign` arrives. Then check a clean clone, merge, and cancel remaining check-ins.
 
 Notes: `emi.nasdaq.com` is blocked from the development workspace but reachable from GitHub Actions, so every step
 that needs Nasdaq data runs there.
