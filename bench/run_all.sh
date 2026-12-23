@@ -7,7 +7,7 @@ data=$(mktemp -d)
 mkdir -p "$out"
 "$build/engine_bench" --runs "$runs" --json "$out/matching_only.json"
 "$build/fsync_bench" --dir "$data/f" --json "$out/fsync_alone.json"
-for rate in 1000 5000 10000 20000 50000 100000; do
+for rate in 1000 5000 10000 20000 50000 100000 200000; do
   "$build/cluster_bench" "$build/rex_server" --fsync 1 --rate $rate --runs "$runs" --dir "$data/c" --json "$out/replicated_durable_$rate.json" || echo "rate $rate failed"
   "$build/cluster_bench" "$build/rex_server" --fsync 0 --rate $rate --runs "$runs" --dir "$data/c" --json "$out/replicated_not_durable_$rate.json" || echo "rate $rate failed"
 done
