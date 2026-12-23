@@ -110,11 +110,12 @@ int main(int argc, char** argv) {
   const std::string spin = a.str("--spin-us", "0");
   ::prctl(PR_SET_TIMERSLACK, 1UL);
   std::vector<double> rows[5];
-  std::uint64_t unanswered = 0, requests = 0;
+  std::uint64_t unanswered = 0, requests = 0, terms = 0;
   for (std::uint64_t r = 0; r < runs; ++r) {
     // A fresh cluster per run, so that runs are independent.
     LocalCluster cluster(argv[1], a.str("--dir", "cluster_bench_data"), {"--fsync", durable ? "1" : "0", "--spin-us", spin});
-    if (cluster.converged().empty()) {
+    const auto before = cluster.converged();
+    if (before.empty()) {
       std::fprintf(stderr, "cluster did not start\n");
       return 1;
     }
@@ -127,21 +128,23 @@ int main(int argc, char** argv) {
     rows[4].push_back(res.achieved);
     unanswered += res.unanswered;
     requests += h.count();
-    if (cluster.converged().empty()) {
+    const auto after = cluster.converged();
+    if (after.empty()) {
       std::fprintf(stderr, "cluster did not converge\n");
       return 1;
     }
+    terms += after[0].term - before[0].term;
   }
   std::string out = "{\n";
-  char line[400];
+  char line[600];
   std::snprintf(line, sizeof line,
                 "  \"benchmark\": \"replicated round trip, 3 processes on one machine, loopback TCP\",\n  \"durable\": %s, \"acknowledged_after\": \"%s\",\n"
                 "  \"offered_per_s\": %llu, \"runs\": %llu, \"seconds_per_run\": %llu, \"warmup_seconds\": %llu, \"connections\": %u, \"spin_us\": %s,\n"
-                "  \"requests_measured\": %llu, \"unanswered\": %llu, \"latency_from\": \"scheduled send time\",\n",
+                "  \"requests_measured\": %llu, \"unanswered\": %llu, \"leader_changes\": %llu, \"latency_from\": \"scheduled send time\",\n",
                 durable ? "true" : "false", durable ? "fdatasync on a majority" : "written on a majority without fsync; NOT durable",
                 static_cast<unsigned long long>(rate), static_cast<unsigned long long>(runs), static_cast<unsigned long long>(seconds),
                 static_cast<unsigned long long>(warmup), connections, spin.c_str(), static_cast<unsigned long long>(requests),
-                static_cast<unsigned long long>(unanswered));
+                static_cast<unsigned long long>(unanswered), static_cast<unsigned long long>(terms));
   out += line;
   const char* const names[] = {"latency_us_p50", "latency_us_p99", "latency_us_p999", "latency_us_max", "acknowledged_per_s"};
   for (int i = 0; i < 5; ++i) {

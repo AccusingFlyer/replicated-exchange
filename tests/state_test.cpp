@@ -1,5 +1,8 @@
 // Codec, storage recovery, sessions, snapshots, and determinism of the simulator.
 #include "../sim/world.hpp"
+#include <filesystem>
+
+#include "rex/posix_disk.hpp"
 #include "test_util.hpp"
 
 using namespace rex;
@@ -73,6 +76,28 @@ void storage_survives_power_loss() {
     }
   }
   CHECK(torn > 50);
+}
+
+// The real disk pre-extends files with zeros. Recovery must stop there and keep everything before.
+void posix_disk_recovers_from_preallocated_file() {
+  const std::string dir = "state_test_data";
+  std::filesystem::remove_all(dir);
+  std::vector<raft::Entry> all;
+  for (int start = 0; start < 3; ++start) {
+    PosixDisk disk(dir, true);
+    Storage s(disk);
+    const raft::Restored r = s.recover();
+    CHECK_EQ(r.entries.size(), all.size());
+    for (std::size_t i = 0; i < all.size(); ++i) CHECK(r.entries[i].index == i + 1 && *r.entries[i].data == *all[i].data);
+    for (int k = 0; k < 40; ++k) {  // crosses several 4 MiB extensions
+      all.push_back(entry(1, all.size() + 1, 300000));
+      raft::Write w;
+      w.entries = {all.back()};
+      s.write(w);
+      s.sync();
+    }
+  }
+  std::filesystem::remove_all(dir);
 }
 
 // Crash inside every single disk operation of a snapshot switch, and of the recovery that follows.
@@ -204,6 +229,7 @@ int main() {
   RUN(crc_known_answer);
   RUN(message_round_trip_and_damage);
   RUN(storage_survives_power_loss);
+  RUN(posix_disk_recovers_from_preallocated_file);
   RUN(storage_survives_crash_at_every_step);
   RUN(sessions_execute_once);
   RUN(clients_cannot_touch_each_others_orders);
